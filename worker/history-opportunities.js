@@ -58,7 +58,7 @@ export function validateOpportunityPage(data, expectedDate, expectedPage, expect
 
 export async function collectHistoricalOpportunities(fetchPage, date, { pageSize = 20, maxPages = 500 } = {}) {
   if (typeof fetchPage !== "function" || typeof date !== "string" || !DATE_RE.test(date) ||
-      !Number.isInteger(pageSize) || pageSize < 1 ||
+      !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 20 ||
       !Number.isInteger(maxPages) || maxPages < 1) {
     throw new TypeError("历史竞价采集参数无效");
   }
