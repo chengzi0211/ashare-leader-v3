@@ -10,7 +10,14 @@ const base = {
   dataComplete: true, previousLimitUp: true, previousBoardType: "weakBoard",
   openedTimes: 3, previousVolumeRatio: 1.2,
   auctionAmountScore: 95, boardQualityScore: 95, sectorScore: 95,
-  turnoverScore: 95, marketEnvironmentScore: 95
+  turnoverScore: 95, marketEnvironmentScore: 95,
+  factorTimestamps: {
+    auctionAmount: "2026-12-28T01:24:30.000Z",
+    boardQuality: "2026-12-28T01:24:30.000Z",
+    sector: "2026-12-28T01:24:30.000Z",
+    turnover: "2026-12-28T01:24:30.000Z",
+    market: "2026-12-28T01:24:30.000Z"
+  }
 };
 
 test("accepts complete in-range candidate and respects max loss budget", () => {
@@ -51,8 +58,44 @@ test("rejects high-level candidate when prior board count is missing", () => {
 });
 
 test("rejects one-word classification if the prior session opened", () => {
-  const row = { ...base, previousBoardType: "oneWord", openedTimes: 1 };
+  const row = { ...base, auctionPct: 5, previousBoardType: "oneWord", openedTimes: 1 };
   const result = screenCandidates([row], { nowMs: now });
   assert.equal(result.candidates.length, 0);
   assert.match(result.rejected[0].reason, /一字板分类/);
+});
+
+
+test("fails closed when a required V5 factor score is missing", () => {
+  const row = { ...base, sectorScore: undefined };
+  const result = screenCandidates([row], { nowMs: now });
+  assert.equal(result.candidates.length, 0);
+  assert.match(result.rejected[0].reason, /评分因子缺失/);
+});
+
+test("fails closed when a factor timestamp is stale", () => {
+  const row = { ...base, factorTimestamps: { ...base.factorTimestamps, sector: "2026-12-28T01:00:00.000Z" } };
+  const result = screenCandidates([row], { nowMs: now });
+  assert.equal(result.candidates.length, 0);
+  assert.match(result.rejected[0].reason, /过期/);
+});
+
+test("requires 5 percent premium after one-word or fast low-volume boards", () => {
+  const row = { ...base, auctionPct: 4.9, previousBoardType: "oneWord", openedTimes: 0 };
+  const result = screenCandidates([row], { nowMs: now });
+  assert.equal(result.candidates.length, 0);
+  assert.match(result.rejected[0].reason, /5%强溢价/);
+});
+
+test("requires the documented fast-board time and volume evidence", () => {
+  const row = { ...base, previousBoardType: "fastLowVolume", previousVolumeRatio: 0.7, previousLimitUpTime: "09:31", openedTimes: 0, auctionPct: 5.2 };
+  const result = screenCandidates([row], { nowMs: now });
+  assert.equal(result.candidates.length, 0);
+  assert.match(result.rejected[0].reason, /缩量秒板缺少09:35前/);
+});
+
+test("uses 200-share minimum lots for STAR Market candidates", () => {
+  const row = { ...base, code: "688001.SH", lastPrice: 100 };
+  const result = screenCandidates([row], { nowMs: now });
+  assert.equal(result.candidates.length, 1);
+  assert.equal(result.candidates[0].suggestedShares % 200, 0);
 });
