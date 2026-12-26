@@ -88,8 +88,8 @@ function strategyGate(row) {
     if (!["oneWord", "fastLowVolume", "weakBoard"].includes(row.previousBoardType)) {
       return "前一日涨停质量分类缺失或不支持";
     }
-    if (!Number.isFinite(Number(row.openedTimes))) return "前一日开板次数缺失";
-    if (row.previousBoardType === "oneWord" && Number(row.openedTimes) !== 0) {
+    if (!Number.isInteger(row.openedTimes) || row.openedTimes < 0) return "前一日开板次数缺失或格式异常";
+    if (row.previousBoardType === "oneWord" && row.openedTimes !== 0) {
       return "前一日一字板分类与开板次数矛盾";
     }
     if (row.previousBoardType === "fastLowVolume" &&
@@ -101,14 +101,14 @@ function strategyGate(row) {
          row.previousLimitUpTime > "09:35")) {
       return "缩量秒板缺少09:35前首次封板时间依据";
     }
-    if (row.previousBoardType === "weakBoard" && Number(row.openedTimes) < 1) {
+    if (row.previousBoardType === "weakBoard" && row.openedTimes < 1) {
       return "烂板分类与开板次数不符";
     }
   } else if (row.strategy === "twoToThree") {
-    if (Number(row.previousConsecutiveBoards) !== 2) return "前一日连板高度不是2板";
+    if (!Number.isInteger(row.previousConsecutiveBoards) || row.previousConsecutiveBoards !== 2) return "前一日连板高度不是2板";
   } else if (row.strategy === "highLevel") {
-    if (!Number.isFinite(Number(row.previousConsecutiveBoards)) ||
-        Number(row.previousConsecutiveBoards) < 3) return "前一日连板高度不足3板";
+    if (!Number.isInteger(row.previousConsecutiveBoards) ||
+        row.previousConsecutiveBoards < 3) return "前一日连板高度不足3板";
   } else {
     return "未知策略类型";
   }
