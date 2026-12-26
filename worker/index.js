@@ -40,26 +40,49 @@ async function getPreviousTradingDay(env,today) {
 async function getPreviousLimitUpPool(env,date) {
   const params={date_ms:shanghaiMidnightMs(date),page:1,size:200,sort_field:"continue_day_cnt",sort_dir:"asc"};
   const first=await thsGet(env,"/api/a-share/special-data/limit-up-pool",params);
-  const pages=Number(first.pagination?.pages||1);
-  if(!Number.isInteger(pages) || pages<1 || pages>10) throw new Error("涨停池分页数量异常或超过安全上限，严格模式停止推荐");
-  const all=Array.isArray(first.item)?[...first.item]:[];
-  for(let page=2;page<=pages;page++){
-    const next=await thsGet(env,"/api/a-share/special-data/limit-up-pool",{...params,page});
-    if(Array.isArray(next.item)) all.push(...next.item);
+  const pg=first.pagination;
+  if(!pg || !Number.isInteger(pg.pages) || !Number.isInteger(pg.total) ||
+     !Number.isInteger(pg.page) || !Number.isInteger(pg.size) ||
+     pg.page!==1 || pg.size!==200 || pg.pages<0 || pg.pages>10 || pg.total<0)
+    throw new Error("涨停池分页元数据缺失或异常，严格模式停止推荐");
+  if(!Array.isArray(first.item)) throw new Error("涨停池明细格式异常，严格模式停止推荐");
+  if(pg.total===0) {
+    if(first.item.length!==0 || pg.pages>1) throw new Error("涨停池空数据与分页元数据不一致");
+    return [];
   }
-  if(!all.length) throw new Error("上一交易日涨停池为空，不能生成接力候选");
-  return all.filter(x=>x.thscode && x.is_st===false && x.is_new===false && typeof x.open_times==="number" && x.open_times===0);
+  if(pg.pages<1 || first.item.length>200) throw new Error("涨停池分页数量异常，严格模式停止推荐");
+  const all=[...first.item];
+  for(let page=2;page<=pg.pages;page++){
+    const next=await thsGet(env,"/api/a-share/special-data/limit-up-pool",{...params,page});
+    const np=next.pagination;
+    if(!np || np.page!==page || np.pages!==pg.pages || np.total!==pg.total ||
+       !Array.isArray(next.item) || next.item.length>200)
+      throw new Error("涨停池分页不连续或元数据不一致，严格模式停止推荐");
+    all.push(...next.item);
+  }
+  if(all.length!==pg.total) throw new Error("涨停池实际记录数与分页总数不一致，严格模式停止推荐");
+  const codes=all.map(x=>x?.thscode).filter(Boolean);
+  if(codes.length!==all.length || new Set(codes).size!==codes.length)
+    throw new Error("涨停池存在缺失或重复股票代码，严格模式停止推荐");
+  return all.filter(x=>x.is_st===false && x.is_new===false &&
+    typeof x.open_times==="number" && x.open_times===0);
 }
 async function getAuctionSnapshots(env,symbols) {
   const result=[];
   for(let i=0;i<symbols.length;i+=100){
-    const data=await thsGet(env,"/api/a-share/auction/snapshot",{thscodes:symbols.slice(i,i+100).join(","),stage:"final"});
-    // 只接受文档示例 final/ready 或用户此前实测 closed/final 两组状态。
+    const batch=symbols.slice(i,i+100);
+    const data=await thsGet(env,"/api/a-share/auction/snapshot",{thscodes:batch.join(","),stage:"final"});
+    // 只接受文档终态；兼容此前实测的 closed/final 组合。
     const documentedFinal = data.auction_phase==="final" && data.data_status==="ready";
     const observedFinal = data.auction_phase==="closed" && data.data_status==="final";
     if(!documentedFinal && !observedFinal)
       throw new Error("集合竞价状态不属于已确认终态组合，严格模式停止推荐");
-    if(!Array.isArray(data.item)) throw new Error("集合竞价明细格式异常");
+    if(!Array.isArray(data.item) || !Number.isInteger(data.total) || data.total!==data.item.length)
+      throw new Error("集合竞价明细数量与total不一致，严格模式停止推荐");
+    const returned=data.item.map(x=>x?.thscode);
+    if(returned.some(x=>!x) || new Set(returned).size!==returned.length ||
+       batch.some(code=>!returned.includes(code)) || returned.some(code=>!batch.includes(code)))
+      throw new Error("集合竞价返回代码与请求清单不一致，严格模式停止推荐");
     result.push(...data.item);
   }
   return result;
