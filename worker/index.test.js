@@ -60,3 +60,9 @@ test("chunkCodes rejects malformed symbols instead of silently dropping them", (
   assert.throws(() => chunkCodes(["600000.SH", ""]), TypeError);
   assert.throws(() => chunkCodes(["600000.SH", null]), TypeError);
 });
+
+test("missing open count cannot qualify a board pattern", () => {
+  assert.equal(classifyPreviousBoard({
+    open: 10, high: 10, low: 10, close: 10, openTimes: null
+  }), "unclassified");
+});
