@@ -1,6 +1,24 @@
 const THS_API = "https://fuyao.aicubes.cn";
 
 // The provider historical-batch endpoint accepts at most 10 symbols per request.
+export function classifyPreviousBoard({
+  open, high, low, close, openTimes, limitUpTime, volumeRatio5
+}) {
+  const prices = [open, high, low, close].map(Number);
+  if (prices.every(Number.isFinite) &&
+      Math.max(...prices) - Math.min(...prices) <= 0.011) return "oneWord";
+  if (Number.isFinite(Number(openTimes)) && Number(openTimes) > 0) return "weakBoard";
+  const match = typeof limitUpTime === "string" && /^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(limitUpTime)
+    ? limitUpTime.match(/^(\\d{2}):(\\d{2})$/) : null;
+  const minutes = match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  const ratio = Number(volumeRatio5);
+  // Provisional, auditable definition: limit-up time by 09:35 and volume <=80%
+  // of the preceding five sessions. Calibrate this rule with point-in-time data.
+  if (Number(openTimes) === 0 && minutes !== null && minutes <= 9 * 60 + 35 &&
+      Number.isFinite(ratio) && ratio > 0 && ratio <= 0.8) return "fastLowVolume";
+  return "unclassified";
+}
+
 export function chunkCodes(values, size = 10) {
   if (!Array.isArray(values) || !Number.isInteger(size) || size < 1) {
     throw new TypeError("chunkCodes expects an array and a positive integer size");
@@ -141,8 +159,16 @@ async function getPreviousBars(env,codes,previousDate,today) {
         Number.isFinite(b.high_price)&&Number.isFinite(b.low_price)&&
         Number.isFinite(b.close_price)&&Number.isFinite(b.open_price))
         .sort((a,b)=>a.date_ms-b.date_ms);
-      const previousBar=bars.find(b=>ymd(shanghaiParts(new Date(b.date_ms)))===previousDate);
-      if(previousBar) map.set(group.thscode,previousBar);
+      const previousIndex=bars.findIndex(b=>ymd(shanghaiParts(new Date(b.date_ms)))===previousDate);
+      if(previousIndex>=0){
+        const previousBar=bars[previousIndex];
+        const priorVolumes=bars.slice(Math.max(0,previousIndex-5),previousIndex)
+          .map(b=>Number(b.volume)).filter(v=>Number.isFinite(v)&&v>0);
+        const previousVolume=Number(previousBar.volume);
+        const volumeRatio5=priorVolumes.length===5 && Number.isFinite(previousVolume) && previousVolume>0
+          ? previousVolume/(priorVolumes.reduce((sum,v)=>sum+v,0)/5) : null;
+        map.set(group.thscode,{bar:previousBar,volumeRatio5});
+      }
     }
   }
   return map;
@@ -198,7 +224,7 @@ async function scan(env) {
     const streak=x.continue_day_cnt;
     const strat=Number.isInteger(streak)&&streak>=1?strategyFor(streak):null;
     if(!strat){rejected.push({code,name,strategy:"未分类",reason:"连板天数字段缺失、异常或不属于三类策略"});continue;}
-    eligible.push({...x,_streak:streak,_open_times:x.open_times});
+    eligible.push({...x,_streak:streak,_open_times:x.open_times,_limit_up_time:x.limit_up_time});
   }
   if(!eligible.length) return {trade_date:today,previous_trade_date:previous,generated_at:now,market_review:marketReview,
     status:"无合格标的，空仓",count:0,candidates:[],strategy_summary:{one_to_two:0,two_to_three:0,high_board:0},
@@ -245,7 +271,7 @@ async function scan(env) {
       auction_yesterday_ratio_pct:Number.isFinite(Number(a.auction_yesterday_ratio_pct))?Number(a.auction_yesterday_ratio_pct):null,
       stop_price:stop,shares,estimated_loss:Math.round(risk*shares*100)/100,
       estimated_cost:Math.round(price*shares*100)/100,
-      previous_open_times:prev._open_times,
+      previous_open_times:prev._open_times,previous_limit_up_time:prev._limit_up_time,
       selection_reasons:["上一交易日涨停池记录符合非ST、非新股过滤","连板天数归入"+strat.label,
         "竞价涨幅达到2%基础下限","竞价价格、昨收价及成交额字段有效",
         "按结构止损和500元理论风险预算可计算申报数量"]});
@@ -254,32 +280,41 @@ async function scan(env) {
   const historyCodes=[...new Set(candidates.map(x=>x.code))];
   const bars=await getPreviousBars(env,historyCodes,previous,today);
   for(let i=candidates.length-1;i>=0;i--){
-    const c=candidates[i], bar=bars.get(c.code);
+    const c=candidates[i], history=bars.get(c.code), bar=history?.bar;
     if(!bar){
       rejected.push({code:c.code,name:c.name,strategy:c.strategy,reason:"缺少上一交易日日K，无法计算结构买点与止损，严格模式不推荐"});
       candidates.splice(i,1);continue;
     }
-    const isOneWord=Math.abs(bar.open_price-bar.high_price)<0.011 &&
-      Math.abs(bar.open_price-bar.low_price)<0.011 &&
-      Math.abs(bar.open_price-bar.close_price)<0.011;
+    const boardType=classifyPreviousBoard({
+      open:bar.open_price,high:bar.high_price,low:bar.low_price,close:bar.close_price,
+      openTimes:c.previous_open_times,limitUpTime:c.previous_limit_up_time,
+      volumeRatio5:history.volumeRatio5
+    });
+    const isOneWord=boardType==="oneWord";
+    const isFastLowVolume=boardType==="fastLowVolume";
+    const isStrongPreviousBoard=isOneWord||isFastLowVolume;
+    const isBrokenBoard=boardType==="weakBoard";
     const code=c.code;
     const limitPct=(code.startsWith("300")||code.startsWith("301")||code.startsWith("688")||code.startsWith("689"))?20:
       (code.startsWith("8")||code.startsWith("4")||code.startsWith("92"))?30:10;
     const atLimitUp=c.premium_pct>=limitPct-0.8;
-    const isBrokenBoard=c.previous_open_times>0;
-    if(c.premium_pct>6.0 && !(isOneWord && atLimitUp)){
-      rejected.push({code:c.code,name:c.name,strategy:c.strategy,reason:"竞价涨幅超过6%，仅前一日一字板且今日竞价接近涨停价可例外"});
+    if(c.premium_pct>6.0 && !(isStrongPreviousBoard && atLimitUp)){
+      rejected.push({code:c.code,name:c.name,strategy:c.strategy,reason:"竞价涨幅超过6%，仅前一日一字板/缩量秒板且今日竞价接近涨停价可例外"});
       candidates.splice(i,1);continue;
     }
-    if(isOneWord && c.premium_pct<5.0){
-      rejected.push({code:c.code,name:c.name,strategy:c.strategy,reason:"前一日一字板，次日竞价未达到5%强溢价门槛"});
+    if(isStrongPreviousBoard && c.premium_pct<5.0){
+      rejected.push({code:c.code,name:c.name,strategy:c.strategy,reason:"前一日一字板或缩量秒板，次日竞价未达到5%强溢价门槛"});
       candidates.splice(i,1);continue;
     }
-    const boardPattern=isBrokenBoard?"前一日烂板：次日弱转强观察":isOneWord?"前一日一字板：次日强溢价":"前一日未开板涨停：封板速度/缩量属性待核验";
+    const boardPattern=isBrokenBoard?"前一日烂板：次日弱转强观察":
+      isOneWord?"前一日一字板：次日强溢价":
+      isFastLowVolume?"前一日缩量秒板：次日强溢价":
+      "前一日未开板涨停：封板速度/缩量属性待核验";
     c.board_pattern=boardPattern;
+    c.previous_volume_ratio_5=history.volumeRatio5;
     c.auction_expectation=isBrokenBoard?"弱转强候选（烂板次日竞价达到2%—6%）":
-      isOneWord?"强溢价兑现（前日一字板，竞价至少5%或继续一字）":
-      c.premium_pct>6?"一字板溢价例外":"符合2%—6%基础区间";
+      isOneWord||isFastLowVolume?"强溢价兑现（前日一字板/缩量秒板，竞价至少5%或继续一字）":
+      c.premium_pct>6?"强板型溢价例外":"符合2%—6%基础区间";
     c.selection_reasons.push(boardPattern);
     const entryRef=Math.max(c.auction_price,bar.high_price);
     const structuralStop=Math.floor(Math.min(bar.low_price,c.auction_price*0.97)*100)/100;
