@@ -64,8 +64,7 @@ async function getPreviousLimitUpPool(env,date) {
   const codes=all.map(x=>x?.thscode).filter(Boolean);
   if(codes.length!==all.length || new Set(codes).size!==codes.length)
     throw new Error("涨停池存在缺失或重复股票代码，严格模式停止推荐");
-  return all.filter(x=>x.is_st===false && x.is_new===false &&
-    typeof x.open_times==="number" && x.open_times===0);
+  return all;
 }
 async function getAuctionSnapshots(env,symbols,tradeDate) {
   const result=[];
@@ -105,17 +104,30 @@ async function scan(env) {
   if(hh!==9 || mm<25 || mm>29) throw new Error("严格模式仅允许北京时间09:25至09:29运行，错过集合竞价窗口不追补推荐");
   const today=ymd(now), previous=await getPreviousTradingDay(env,today);
   const pool=await getPreviousLimitUpPool(env,previous);
-  const eligible=pool.map(x=>({...x,_streak:x.continue_day_cnt}))
-    .filter(x=>Number.isInteger(x._streak) && x._streak>=1 && strategyFor(x._streak));
+  const eligible=[], rejected=[];
+  for(const x of pool){
+    const code=x.thscode||"", name=x.name||"";
+    let reason="";
+    if(x.is_st!==false) reason="ST标记为真或字段缺失";
+    else if(x.is_new!==false) reason="新股标记为真或字段缺失";
+    else if(typeof x.open_times!=="number") reason="开板次数字段缺失或类型异常";
+    else if(x.open_times!==0) reason="上一交易日曾开板";
+    if(reason){rejected.push({code,name,strategy:"未分类",reason});continue;}
+    const streak=x.continue_day_cnt;
+    const strat=Number.isInteger(streak)&&streak>=1?strategyFor(streak):null;
+    if(!strat){rejected.push({code,name,strategy:"未分类",reason:"连板天数字段缺失、异常或不属于三类策略"});continue;}
+    eligible.push({...x,_streak:streak});
+  }
   if(!eligible.length) return {trade_date:today,previous_trade_date:previous,generated_at:now,
-    status:"无合格标的，空仓",count:0,candidates:[],strategy_summary:{one_to_two:0,two_to_three:0,high_board:0},note:"上一交易日没有符合条件的接力候选。"};
+    status:"无合格标的，空仓",count:0,candidates:[],strategy_summary:{one_to_two:0,two_to_three:0,high_board:0},
+    rejected_count:rejected.length,rejected:rejected.slice(0,30),note:"上一交易日涨停池经非ST、非新股、未开板及连板天数核验后，没有符合条件的接力候选。"};
   const symbols=[...new Set(eligible.map(x=>x.thscode))];
   const auction=await getAuctionSnapshots(env,symbols,today);
   if(!auction.length) throw new Error("今日集合竞价数据为空或接口权限不足");
   const byCode=new Map(auction.map(x=>[x.thscode,x]));
   const missing=symbols.filter(code=>!byCode.has(code));
   if(missing.length) throw new Error("集合竞价缺少"+missing.length+"只候选股票的数据，严格模式停止整批推荐");
-  const candidates=[], rejected=[];
+  const candidates=[];
   for(const prev of eligible){
     const a=byCode.get(prev.thscode);
     if(!a){rejected.push({code:prev.thscode,name:prev.name||"",strategy:strategyFor(prev._streak).label,reason:"集合竞价快照缺失"});continue;}
