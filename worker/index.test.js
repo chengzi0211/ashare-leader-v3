@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chunkCodes, classifyPreviousBoard } from "../worker/index.js";
+import { chunkCodes, classifyPreviousBoard, isKnownOneToTwoBoardType } from "../worker/index.js";
 
 test("chunkCodes covers all unique symbols in batches of at most ten", () => {
   const input = Array.from({ length: 23 }, (_, i) => `60000${i}.SH`);
@@ -65,4 +65,13 @@ test("missing open count cannot qualify a board pattern", () => {
   assert.equal(classifyPreviousBoard({
     open: 10, high: 10, low: 10, close: 10, openTimes: null
   }), "unclassified");
+});
+
+
+test("one-to-two requires a positively classified prior board", () => {
+  assert.equal(isKnownOneToTwoBoardType("oneWord"), true);
+  assert.equal(isKnownOneToTwoBoardType("fastLowVolume"), true);
+  assert.equal(isKnownOneToTwoBoardType("weakBoard"), true);
+  assert.equal(isKnownOneToTwoBoardType("unclassified"), false);
+  assert.equal(isKnownOneToTwoBoardType(null), false);
 });
