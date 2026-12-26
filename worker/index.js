@@ -4,7 +4,7 @@ export function classifyPreviousBoard({
   open, high, low, close, openTimes, limitUpTime, volumeRatio5
 }) {
   const prices = [open, high, low, close].map(Number);
-  const opens = Number(openTimes);
+  const opens = typeof openTimes === "number" && Number.isFinite(openTimes) ? openTimes : NaN;
   const isFlatOHLC = prices.every(Number.isFinite) &&
     Math.max(...prices) - Math.min(...prices) <= 0.011;
   if (isFlatOHLC) return opens === 0 ? "oneWord" : "unclassified";
