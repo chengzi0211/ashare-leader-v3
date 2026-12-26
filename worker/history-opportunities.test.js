@@ -47,3 +47,9 @@ test("fails closed on duplicate events, inconsistent totals and truncated pagina
   await assert.rejects(() => collectHistoricalOpportunities(async (_d, n) =>
     page([event()], n, true, null), "2026-12-25", {pageSize: 2, maxPages: 2}));
 });
+
+test("enforces the provider's documented maximum page size", async () => {
+  await assert.rejects(() => collectHistoricalOpportunities(
+    async () => {}, "2026-12-25", { pageSize: 21 }
+  ));
+});
