@@ -9,9 +9,9 @@ const event = (code = "600000.SH", ts = 1790000000000) => ({
   thscode: code, warn_type: "AUCTION", warn_timestamp: ts,
   bid_change_ratio: 0.035, bid_amount: 1000000
 });
-const page = (items, n, hasNext, total) => ({
+const page = (items, n, hasNext, total, size = 2) => ({
   mode: "history", trade_date: "2026-12-25", timestamp: 1790001000000,
-  item: items, pagination: { page: n, size: 2, total, has_next: hasNext }
+  item: items, pagination: { page: n, size, total, has_next: hasNext }
 });
 
 test("validates sorted historical auction date coverage", () => {
@@ -74,7 +74,7 @@ test("loads only dates advertised by the provider and sends documented query par
       timestamp: 1790001000000, source_updated_at: null,
       dates: ["2026-12-25"], latest_date: "2026-12-25"
     };
-    return page([event()], 1, false, 1);
+    return page([event()], 1, false, 1, params.size);
   }, "2026-12-25");
   assert.equal(result.dataset.total, 1);
   assert.equal(result.dataset.completeness, "opportunity_events_only");
