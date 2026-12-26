@@ -13,7 +13,7 @@ button{background:#39d6a0;border:0;border-radius:10px;padding:13px 19px;font-wei
 </style></head><body><main>
 <div class="top"><div><div class="pill">ASHARE LEADER · V4.0</div><h1>A股短线接力严格选股</h1><div class="muted">三策略统一候选池 · 北京时间09:25—09:29 · 每天总计最多3只</div></div><div class="pill" id="health">检查服务中…</div></div>
 <div class="grid"><div class="card"><div class="k">策略模块</div><div class="v">3类</div><div class="k">一进二 / 二进三 / 高位接力</div></div><div class="card"><div class="k">每日推荐上限</div><div class="v">3只</div><div class="k">三策略合并排序，不按策略分别凑数</div></div><div class="card"><div class="k">单只风险预算</div><div class="v">¥500</div><div class="k">参考止损测算，非亏损保证</div></div></div>
-<div class="card"><b>竞价涨幅筛选</b><div class="v">2.0% — 6.0%</div><p class="note">三策略共用基础区间。前一日一字板：次日竞价至少5%，继续一字允许涨停溢价例外；前一日烂板：2%—6%作为弱转强观察区间。缩量秒板因缺少已核验的首次封板时间/量能字段，暂不自动分类。</p></div>
+<div class="card"><b>竞价涨幅筛选</b><div class="v">2.0% — 6.0%</div><p class="note">三策略共用基础区间。前一日一字板：次日竞价至少5%，继续一字允许涨停溢价例外；前一日烂板：2%—6%作为弱转强观察区间。缩量秒板暂按前日09:35前涨停且成交量不高于前5个交易日均量80%识别；这是待回测校准的临时口径。</p></div>
 <div class="card"><b>三大策略与当前实际筛选条件</b><div class="strategies">
 <div class="strategy"><b>一进二</b><span class="tag">连板天数 = 1</span><p class="note">上一交易日涨停池；非ST、非新股；前日一字板次日要求至少5%强溢价或继续一字；竞价价、昨收价、成交额有效；通过风险预算测算。</p></div>
 <div class="strategy"><b>二进三</b><span class="tag">连板天数 = 2</span><p class="note">与一进二共用2%—6%基础范围；前一日烂板允许进入弱转强观察，仍须满足价格、成交额及风险预算要求。</p></div>
@@ -21,7 +21,7 @@ button{background:#39d6a0;border:0;border-radius:10px;padding:13px 19px;font-wei
 </div><p class="note">注意：目前三类策略的差别主要是连板天数分类，尚未实现各自独立的量能、市场情绪、板块强度或高位风险阈值；不要把展示说明理解为已完成这些筛选。</p></div>
 <div class="card"><div class="line"><div><div class="k">今日筛选结果</div><div class="status" id="status">等待运行</div><div class="note" id="detail">配置同花顺 THS_API_KEY 后，在北京时间09:25—09:29运行。</div></div><button id="run">开始选股</button></div></div>
 <div id="market"></div><div id="results"></div>
-<div class="card"><b>严格模式与数据边界</b><p class="note">三类策略均从上一交易日涨停池的连板天数字段 continue_day_cnt 分类，并匹配今日集合竞价终态快照；竞价基础范围为2%—6%；前日烂板不再直接淘汰，按2%—6%观察弱转强；前日一字板次日要求至少5%强溢价，若继续一字则允许涨停溢价例外。缩量秒板需要可核验的成交量与首次封板时间字段，目前不自动认定。集合竞价只接受已确认的终态组合。 三类合并后最多展示3只，不合格则空仓。 各策略差异化阈值尚未完成历史回测，当前排序按竞价涨幅、再按竞价成交额排列，不是预测收益评分；结果仅为候选初筛，必须人工核对公告、板块、监管及盘口。参考止损按竞价价下方3%并向下取整，科创板按至少200股起算，其余按100股整手测算；跳空、滑点、费用和流动性可能导致实际亏损超过500元。</p></div>
+<div class="card"><b>严格模式与数据边界</b><p class="note">三类策略均从上一交易日涨停池的连板天数字段 continue_day_cnt 分类，并匹配今日集合竞价终态快照；竞价基础范围为2%—6%；前日烂板不再直接淘汰，按2%—6%观察弱转强；前日一字板次日要求至少5%强溢价，若继续一字则允许涨停溢价例外。缩量秒板采用涨停时间≤09:35且前日成交量≤前5日均量80%的临时识别口径，需回测验证。集合竞价只接受已确认的终态组合。 三类合并后最多展示3只，不合格则空仓。 各策略差异化阈值尚未完成历史回测，当前排序按竞价涨幅、再按竞价成交额排列，不是预测收益评分；结果仅为候选初筛，必须人工核对公告、板块、监管及盘口。参考止损按竞价价下方3%并向下取整，科创板按至少200股起算，其余按100股整手测算；跳空、滑点、费用和流动性可能导致实际亏损超过500元。</p></div>
 </main><script>
 const el=id=>document.getElementById(id);
 async function check(){try{const d=await(await fetch('/api/health')).json();el('health').textContent=d.api_key_configured?'同花顺Key已配置 · V'+d.version:'等待配置同花顺Key'}catch(e){el('health').textContent='服务连接异常'}}
@@ -35,7 +35,7 @@ function marketCard(m){
 function buyPlanCards(list){
  return '<div class="card"><b>当日买点与风险计划（条件单思路，需人工确认）</b>'+list.map(x=>{
  const p=x.buy_plan||{};
- return '<div class="strategy"><b>'+safe(x.name)+'（'+safe(x.code)+'） · '+safe(x.strategy)+'</b><p class="note">前日板型：'+safe(x.board_pattern||'待核验')+'；昨日市场：'+safe(x.market_environment||'暂无')+'；预期区间：'+safe(x.expected_auction_range||'暂无')+'；竞价判断：'+safe(x.auction_expectation||'待核验')+'；竞价量比：'+safe(x.auction_volume_ratio??'暂无')+'；竞价量/昨量：'+safe(x.auction_yesterday_ratio_pct??'暂无')+'%</p><p class="note">昨日 OHLC：开 '+safe(x.previous_day?.open)+' / 高 '+safe(x.previous_day?.high)+' / 低 '+safe(x.previous_day?.low)+' / 收 '+safe(x.previous_day?.close)+'</p><p class="note">买点参考：'+safe(p.entry_reference)+'；参考止损：'+safe(p.stop_price)+'；计划股数：'+safe(p.shares)+'；理论风险：¥'+safe(p.estimated_loss)+'</p><p class="note">触发条件：'+safe(p.entry_condition)+'</p><p class="note">失效条件：'+safe(p.invalidation)+'</p><p class="note">计算依据：'+safe(p.basis)+'</p></div>';
+ return '<div class="strategy"><b>'+safe(x.name)+'（'+safe(x.code)+'） · '+safe(x.strategy)+'</b><p class="note">前日板型：'+safe(x.board_pattern||'待核验')+'；昨日市场：'+safe(x.market_environment||'暂无')+'；预期区间：'+safe(x.expected_auction_range||'暂无')+'；竞价判断：'+safe(x.auction_expectation||'待核验')+'；竞价量比：'+safe(x.auction_volume_ratio??'暂无')+'；竞价量/昨量：'+safe(x.auction_yesterday_ratio_pct??'暂无')+'%；前日量/前5日均量：'+safe(x.previous_volume_ratio_5==null?'暂无':(x.previous_volume_ratio_5*100).toFixed(1)+'%')+'</p><p class="note">昨日 OHLC：开 '+safe(x.previous_day?.open)+' / 高 '+safe(x.previous_day?.high)+' / 低 '+safe(x.previous_day?.low)+' / 收 '+safe(x.previous_day?.close)+'</p><p class="note">买点参考：'+safe(p.entry_reference)+'；参考止损：'+safe(p.stop_price)+'；计划股数：'+safe(p.shares)+'；理论风险：¥'+safe(p.estimated_loss)+'</p><p class="note">触发条件：'+safe(p.entry_condition)+'</p><p class="note">失效条件：'+safe(p.invalidation)+'</p><p class="note">计算依据：'+safe(p.basis)+'</p></div>';
  }).join('')+'</div>';
 }
 function safe(v){return String(v??'').replace(/[&<>"]/g,'')}
