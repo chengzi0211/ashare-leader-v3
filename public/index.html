@@ -11,7 +11,7 @@ button{background:#39d6a0;border:0;border-radius:10px;padding:13px 19px;font-wei
 .strategies{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}.strategy{background:#101b2d;padding:13px}.strategy b{display:block;margin-bottom:5px}.tag{font-size:11px;color:#9fb0c8}
 @media(max-width:620px){.grid{grid-template-columns:1fr}.strategies{grid-template-columns:1fr}.v{font-size:20px}table{font-size:11px}}
 </style></head><body><main>
-<div class="top"><div><div class="pill">ASHARE LEADER · V4.0</div><h1>A股短线接力严格选股</h1><div class="muted">四策略统一候选池 · 北京时间09:25后 · 每天总计最多3只</div></div><div class="pill" id="health">检查服务中…</div></div>
+<div class="top"><div><div class="pill">ASHARE LEADER · V4.0</div><h1>A股短线接力严格选股</h1><div class="muted">四策略统一候选池 · 北京时间09:25—09:29 · 每天总计最多3只</div></div><div class="pill" id="health">检查服务中…</div></div>
 <div class="grid"><div class="card"><div class="k">策略模块</div><div class="v">4类</div><div class="k">一进二 / 二进三 / 高位 / 反包</div></div><div class="card"><div class="k">每日推荐上限</div><div class="v">3只</div><div class="k">四策略合并排序，不按策略分别凑数</div></div><div class="card"><div class="k">单只风险预算</div><div class="v">¥500</div><div class="k">参考止损测算，非亏损保证</div></div></div>
 <div class="card"><b>四大策略</b><div class="strategies">
 <div class="strategy"><b>一进二</b><span class="tag">上一交易日首板，筛选次日接力机会</span></div>
@@ -19,9 +19,9 @@ button{background:#39d6a0;border:0;border-radius:10px;padding:13px 19px;font-wei
 <div class="strategy"><b>高位接力</b><span class="tag">上一交易日三板及以上，重点控制风险</span></div>
 <div class="strategy"><b>断板反包</b><span class="tag">需要断板历史及反包形态数据，数据源验证后启用</span></div>
 </div></div>
-<div class="card"><div class="line"><div><div class="k">今日筛选结果</div><div class="status" id="status">等待运行</div><div class="note" id="detail">配置同花顺 THS_API_KEY 后，在北京时间09:25后运行。</div></div><button id="run">开始选股</button></div></div>
+<div class="card"><div class="line"><div><div class="k">今日筛选结果</div><div class="status" id="status">等待运行</div><div class="note" id="detail">配置同花顺 THS_API_KEY 后，在北京时间09:25—09:29运行。</div></div><button id="run">开始选股</button></div></div>
 <div id="results"></div>
-<div class="card"><b>严格模式与数据边界</b><p class="note">前三类策略当前从上一交易日涨停池的连板天数字段 continue_day_cnt 分类，并匹配今日集合竞价终态快照；竞价涨幅暂沿用0.5%至4.0%的基础过滤区间。四类合并后最多展示3只，不合格则空仓。断板反包目前未启用：仅凭涨停池不能可靠识别断板股，必须先验证可用的历史行情/断板数据接口。各策略差异化阈值尚未完成历史回测，当前结果仅为候选初筛，必须人工核对公告、板块、监管及盘口。参考止损按3%测算，跳空、滑点、费用和流动性可能导致实际亏损超过500元。</p></div>
+<div class="card"><b>严格模式与数据边界</b><p class="note">前三类策略当前从上一交易日涨停池的连板天数字段 continue_day_cnt 分类，并匹配今日集合竞价终态快照；竞价涨幅暂沿用0.5%至4.0%的基础过滤区间；集合竞价只接受文档示例 final/ready 或此前实测 closed/final 两种状态组合。四类合并后最多展示3只，不合格则空仓。断板反包目前未启用：仅凭涨停池不能可靠识别断板股，必须先验证可用的历史行情/断板数据接口。各策略差异化阈值尚未完成历史回测，当前排序按竞价涨幅、再按竞价成交额排列，不是预测收益评分；结果仅为候选初筛，必须人工核对公告、板块、监管及盘口。参考止损按竞价价下方3%并向下取整，科创板按至少200股起算，其余按100股整手测算；跳空、滑点、费用和流动性可能导致实际亏损超过500元。</p></div>
 </main><script>
 const el=id=>document.getElementById(id);
 async function check(){try{const d=await(await fetch('/api/health')).json();el('health').textContent=d.api_key_configured?'同花顺Key已配置 · V'+d.version:'等待配置同花顺Key'}catch(e){el('health').textContent='服务连接异常'}}
