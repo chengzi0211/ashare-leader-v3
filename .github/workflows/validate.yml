@@ -1,0 +1,26 @@
+name: Validate worker and page
+run-name: Validate ${{ github.ref_name }}
+on:
+  pull_request:
+  push:
+    branches: [v3.1-ths-free, main]
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Worker JavaScript syntax
+        run: node --check worker/index.js
+      - name: Check inline page JavaScript syntax
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const html = readFileSync('public/index.html', 'utf8');
+          const scripts = html.split('<script>').slice(1).map(part => part.split('</script>')[0]);
+          if (!scripts.length) throw new Error('No inline script found');
+          for (const source of scripts) new Function(source);
+          console.log('Inline page JavaScript syntax OK');
+          NODE
