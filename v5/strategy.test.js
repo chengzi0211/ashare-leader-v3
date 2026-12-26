@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { screenCandidates } from "./strategy.js";
+
+const now = Date.parse("2026-12-28T01:25:00.000Z");
+const base = {
+  code: "600000.SH", name: "测试样本", strategy: "oneToTwo",
+  auctionPct: 4, auctionAmount: 50000000, lastPrice: 10, previousClose: 9.615,
+  dataTimestamp: "2026-12-28T01:24:30.000Z", snapshotTime: "09:25:00",
+  dataComplete: true, previousLimitUp: true, previousBoardType: "weakBoard",
+  openedTimes: 3, previousVolumeRatio: 1.2,
+  auctionAmountScore: 95, boardQualityScore: 95, sectorScore: 95,
+  turnoverScore: 95, marketEnvironmentScore: 95
+};
+
+test("accepts complete in-range candidate and respects max loss budget", () => {
+  const result = screenCandidates([base], { nowMs: now });
+  assert.equal(result.candidates.length, 1);
+  assert.ok(result.candidates[0].estimatedRisk <= 500);
+  assert.equal(result.candidates[0].suggestedShares % 100, 0);
+});
+
+test("fails closed when auction data is stale", () => {
+  const result = screenCandidates([{ ...base, dataTimestamp: "2026-12-28T01:00:00.000Z" }], { nowMs: now });
+  assert.equal(result.candidates.length, 0);
+  assert.match(result.rejected[0].reason, /过期/);
+});
+
+test("enforces 2%-6% auction premium", () => {
+  const result = screenCandidates([{ ...base, auctionPct: 6.1 }], { nowMs: now });
+  assert.equal(result.candidates.length, 0);
+  assert.match(result.rejected[0].reason, /2%～6%/);
+});
+
+test("requires previous-day limit-up evidence for one-to-two", () => {
+  const result = screenCandidates([{ ...base, previousLimitUp: false }], { nowMs: now });
+  assert.equal(result.candidates.length, 0);
+});
+
+test("never returns more than three candidates", () => {
+  const rows = [0,1,2,3,4].map(i => ({ ...base, code: `60000${i}.SH` }));
+  const result = screenCandidates(rows, { nowMs: now });
+  assert.ok(result.candidates.length <= 3);
+});
+
+test("rejects high-level candidate when prior board count is missing", () => {
+  const row = { ...base, strategy: "highLevel", previousConsecutiveBoards: undefined };
+  const result = screenCandidates([row], { nowMs: now });
+  assert.equal(result.candidates.length, 0);
+  assert.match(result.rejected[0].reason, /连板高度不足/);
+});
+
+test("rejects one-word classification if the prior session opened", () => {
+  const row = { ...base, previousBoardType: "oneWord", openedTimes: 1 };
+  const result = screenCandidates([row], { nowMs: now });
+  assert.equal(result.candidates.length, 0);
+  assert.match(result.rejected[0].reason, /一字板分类/);
+});
