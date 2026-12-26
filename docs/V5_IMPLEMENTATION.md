@@ -7,9 +7,9 @@ This branch adds an isolated, dependency-free strategy foundation. It does not r
 - `oneToTwo`: previous session must be a verified limit-up; board quality must be classified as `oneWord`, `fastLowVolume`, or `weakBoard`.
 - `twoToThree`: previous consecutive-board count must equal 2.
 - `highLevel`: previous consecutive-board count must be at least 3.
-- Auction premium hard gate: 2%-6%, after a timestamped 09:25 snapshot.
-- Strict mode: incomplete, stale, invalid, or missing source data is rejected; mock data is never allowed.
-- Maximum three candidates. Position sizing rounds down to 100-share lots and includes a configurable fee/slippage reserve.
+- Auction premium hard gate: 2%-6%; a previous one-word or fast low-volume board requires at least 5% next-session premium. Above 6% is allowed only for those strong previous-board types when the current auction is explicitly confirmed at the limit-up price.
+- Strict mode: incomplete, stale, invalid, or missing source data is rejected; all five factor scores and their independent timestamps are mandatory; missing factors are never silently converted to zero; mock data is never allowed.
+- Maximum three candidates across all strategies. Position sizing respects the 100,000 RMB capital ceiling, 500 RMB theoretical risk budget, 100-share lots (200 shares for STAR Market), and configurable fee/slippage reserve.
 
 ## Important limits
 The score weights, thresholds, 3% stop distance, and 0.5% reserve are initial research parameters, not proven optimal parameters. They must be calibrated on point-in-time historical data before production use. The engine cannot guarantee a 500 RMB maximum realized loss: gaps, limit locks, slippage, fees, and liquidity can exceed any theoretical budget.
@@ -21,7 +21,7 @@ A data adapter must produce, at minimum:
 - integrity: `dataComplete: true`
 - risk flags: `isST`, `suspended`, `riskWarning`
 - strategy fields: previous limit-up state, previous board type, consecutive board count, opened times and volume ratio as applicable
-- normalized factor scores: `auctionAmountScore`, `boardQualityScore`, `sectorScore`, `turnoverScore`, `marketEnvironmentScore`
+- normalized factor scores: `auctionAmountScore`, `boardQualityScore`, `sectorScore`, `turnoverScore`, `marketEnvironmentScore`; each must be numeric 0-100 and accompanied by `factorTimestamps` for auction amount, board quality, sector, turnover and market context
 
 No adapter should claim 09:25 availability unless the provider contract and actual account permissions confirm that exact endpoint and timestamp. Persist raw source payload, provider, retrieval timestamp, exchange trade date, and schema version for audit.
 
@@ -44,3 +44,11 @@ No adapter should claim 09:25 availability unless the provider contract and actu
 
 ## Open-source integration policy
 Use AKShare and a-stock-data as data-adapter references; borrow factor/backtest research patterns from Qlib and VeighNa; evaluate OSKhQuant for local historical research. Review each dependency's current license, maintenance status, data-source terms, and API availability before copying code or deploying it. Do not assume free public endpoints are stable or authorized for commercial use.
+
+
+## Additional strict gates added in integration branch
+- A previous one-word or fast low-volume board must open at a premium of at least 5%; a premium above 6% is rejected unless the previous board is one-word/fast-low-volume and the current auction is explicitly flagged at limit-up.
+- Fast low-volume classification requires a prior-session volume ratio in (0, 0.8] and a first limit-up time no later than 09:35.
+- All five factor scores are mandatory numeric values from 0 to 100. Each factor requires its own valid, fresh timestamp; missing scores are rejected rather than scored as zero.
+- Position sizing is capped by both the 500 RMB theoretical risk budget and 100,000 RMB capital limit. STAR Market minimum lot is 200 shares; other supported symbols use 100 shares.
+- These are hard data-quality and user-constraint gates; the weights and score thresholds remain research parameters and are not validated trading edges.
