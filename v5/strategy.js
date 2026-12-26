@@ -8,6 +8,7 @@ const DEFAULTS = Object.freeze({
   auctionPremiumMaxPct: 6,
   maxCandidates: 3,
   maxLossBudget: 500,
+  maxCapital: 100000,
   lotSize: 100,
   stopDistancePct: 3,
   feeSlippageReservePct: 0.5,
@@ -33,6 +34,20 @@ function validateCommon(row, config, nowMs) {
   const missing = required.filter(k => row[k] === undefined || row[k] === null || row[k] === "");
   if (missing.length) return { ok: false, reason: "缺少必要字段：" + missing.join("、") };
   if (row.dataComplete !== true) return { ok: false, reason: "行情字段未完整确认" };
+  const factorKeys = ["auctionAmountScore", "boardQualityScore", "sectorScore", "turnoverScore", "marketEnvironmentScore"];
+  const missingFactors = factorKeys.filter(k => !Number.isFinite(row[k]) || row[k] < 0 || row[k] > 100);
+  if (missingFactors.length) return { ok: false, reason: "评分因子缺失或越界：" + missingFactors.join("、") };
+  const timestampKeys = ["auctionAmount", "boardQuality", "sector", "turnover", "market"];
+  if (!row.factorTimestamps || timestampKeys.some(k => typeof row.factorTimestamps[k] !== "string")) {
+    return { ok: false, reason: "评分因子缺少独立来源时间戳" };
+  }
+  for (const key of timestampKeys) {
+    const factorStamp = Date.parse(row.factorTimestamps[key]);
+    if (!Number.isFinite(factorStamp) || factorStamp > nowMs + 30000 ||
+        (nowMs - factorStamp) / 1000 > config.maxDataAgeSeconds) {
+      return { ok: false, reason: "评分因子时间戳无效或过期：" + key };
+    }
+  }
   const stamp = Date.parse(row.dataTimestamp);
   if (!Number.isFinite(stamp)) return { ok: false, reason: "行情时间戳无效" };
   if (stamp > nowMs + 30000) return { ok: false, reason: "行情时间戳晚于当前时间" };
@@ -47,8 +62,15 @@ function validateCommon(row, config, nowMs) {
   if ([pct, amount, price, prev].some(v => v === null) || price <= 0 || prev <= 0 || amount <= 0) {
     return { ok: false, reason: "竞价价格、涨幅或成交额无效" };
   }
-  if (pct < config.auctionPremiumMinPct || pct > config.auctionPremiumMaxPct) {
-    return { ok: false, reason: "竞价涨幅不在2%～6%范围内" };
+  if (pct < config.auctionPremiumMinPct || pct > 30) {
+    return { ok: false, reason: "竞价涨幅低于基础下限或超过可核验涨停范围" };
+  }
+  const strongPreviousBoard = row.previousBoardType === "oneWord" || row.previousBoardType === "fastLowVolume";
+  if (strongPreviousBoard && pct < 5) {
+    return { ok: false, reason: "前一日一字板或缩量秒板，次日竞价必须达到5%强溢价" };
+  }
+  if (pct > config.auctionPremiumMaxPct && !(strongPreviousBoard && row.isLimitUpAtAuction === true)) {
+    return { ok: false, reason: "竞价涨幅超过6%，仅前一日强板型且今日竞价接近涨停价可例外" };
   }
   if (amount < config.minAuctionAmount) return { ok: false, reason: "竞价成交额不足" };
   if (row.isST === true || row.suspended === true || row.riskWarning === true) {
@@ -71,8 +93,13 @@ function strategyGate(row) {
       return "前一日一字板分类与开板次数矛盾";
     }
     if (row.previousBoardType === "fastLowVolume" &&
-        (!Number.isFinite(Number(row.previousVolumeRatio)) || Number(row.previousVolumeRatio) <= 0)) {
-      return "缩量秒板缺少有效量比依据";
+        (!Number.isFinite(row.previousVolumeRatio) || row.previousVolumeRatio <= 0 || row.previousVolumeRatio > 0.8)) {
+      return "缩量秒板缺少有效量比依据或量比超过0.8";
+    }
+    if (row.previousBoardType === "fastLowVolume" &&
+        (typeof row.previousLimitUpTime !== "string" || !/^(?:0[0-9]):[0-5][0-9]$/.test(row.previousLimitUpTime) ||
+         row.previousLimitUpTime > "09:35")) {
+      return "缩量秒板缺少09:35前首次封板时间依据";
     }
     if (row.previousBoardType === "weakBoard" && Number(row.openedTimes) < 1) {
       return "烂板分类与开板次数不符";
@@ -92,11 +119,11 @@ function scoreRow(row, config) {
   const w = config.strategyWeights;
   const pct = Number(row.auctionPct);
   const auctionScore = clamp(100 - Math.abs(pct - 4) * 22, 0, 100);
-  const amountScore = clamp(Number(row.auctionAmountScore ?? 0), 0, 100);
-  const boardScore = clamp(Number(row.boardQualityScore ?? 0), 0, 100);
-  const sectorScore = clamp(Number(row.sectorScore ?? 0), 0, 100);
-  const turnoverScore = clamp(Number(row.turnoverScore ?? 0), 0, 100);
-  const marketScore = clamp(Number(row.marketEnvironmentScore ?? 0), 0, 100);
+  const amountScore = clamp(row.auctionAmountScore, 0, 100);
+  const boardScore = clamp(row.boardQualityScore, 0, 100);
+  const sectorScore = clamp(row.sectorScore, 0, 100);
+  const turnoverScore = clamp(row.turnoverScore, 0, 100);
+  const marketScore = clamp(row.marketEnvironmentScore, 0, 100);
   const values = { auction: auctionScore, amount: amountScore, boardQuality: boardScore,
     sector: sectorScore, turnover: turnoverScore, market: marketScore };
   const totalWeight = Object.values(w).reduce((a, b) => a + b, 0);
@@ -104,13 +131,15 @@ function scoreRow(row, config) {
   return { score: Math.round(score * 10) / 10, components: values };
 }
 
-function sizeByRisk(price, config) {
+function sizeByRisk(price, config, lotSize = config.lotSize) {
   const stop = Math.round(price * (1 - config.stopDistancePct / 100) * 100) / 100;
   const grossRiskPerShare = price - stop;
   const reserve = price * config.feeSlippageReservePct / 100;
   const riskPerShare = grossRiskPerShare + reserve;
   if (!(riskPerShare > 0)) return { shares: 0, stopPrice: stop, estimatedRisk: 0 };
-  const shares = Math.floor(config.maxLossBudget / riskPerShare / config.lotSize) * config.lotSize;
+  const riskShares = Math.floor(config.maxLossBudget / riskPerShare / lotSize) * lotSize;
+  const capitalShares = Math.floor(config.maxCapital / price / lotSize) * lotSize;
+  const shares = Math.min(riskShares, capitalShares);
   return {
     shares,
     stopPrice: stop,
@@ -140,8 +169,9 @@ export function screenCandidates(rows, options = {}) {
       rejected.push({ code: row.code, strategy: row.strategy, reason: "综合评分未达到策略门槛", score });
       continue;
     }
-    const risk = sizeByRisk(Number(row.lastPrice), config);
-    if (risk.shares < config.lotSize || risk.estimatedRisk > config.maxLossBudget) {
+    const lotSize = String(row.code).startsWith("688") ? 200 : config.lotSize;
+    const risk = sizeByRisk(Number(row.lastPrice), config, lotSize);
+    if (risk.shares < lotSize || risk.estimatedRisk > config.maxLossBudget) {
       rejected.push({ code: row.code, strategy: row.strategy, reason: "按风险预算无法买入至少一手" });
       continue;
     }
