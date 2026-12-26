@@ -115,33 +115,42 @@ async function scan(env) {
   const byCode=new Map(auction.map(x=>[x.thscode,x]));
   const missing=symbols.filter(code=>!byCode.has(code));
   if(missing.length) throw new Error("集合竞价缺少"+missing.length+"只候选股票的数据，严格模式停止整批推荐");
-  const candidates=[];
+  const candidates=[], rejected=[];
   for(const prev of eligible){
-    const a=byCode.get(prev.thscode); if(!a) continue;
+    const a=byCode.get(prev.thscode);
+    if(!a){rejected.push({code:prev.thscode,name:prev.name||"",strategy:strategyFor(prev._streak).label,reason:"集合竞价快照缺失"});continue;}
     const price=Number(a.auction_price), preClose=Number(a.pre_close_price);
     const amount=Number(a.auction_amount), premium=Number(a.auction_pct);
     if(!Number.isFinite(price)||price<=0||!Number.isFinite(preClose)||preClose<=0||
-       !Number.isFinite(amount)||amount<=0||!Number.isFinite(premium)) continue;
+       !Number.isFinite(amount)||amount<=0||!Number.isFinite(premium)){
+      rejected.push({code:prev.thscode,name:a.name||prev.name||"",strategy:strategyFor(prev._streak).label,reason:"竞价价、昨收价、竞价成交额或竞价涨幅字段无效"});continue;
+    }
     // 暂沿用已写入 V3.1 的竞价涨幅基础过滤区间；策略差异化阈值须经历史回测后再启用。
-    if(premium<0.5 || premium>4.0) continue;
+    if(premium<0.5 || premium>4.0){
+      rejected.push({code:prev.thscode,name:a.name||prev.name||"",strategy:strategyFor(prev._streak).label,reason:"竞价涨幅不在0.5%—4.0%区间"});continue;
+    }
     const stop=Math.floor(price*0.97*100)/100;
     const risk=Math.round((price-stop)*100)/100;
-    if(risk<=0) continue;
+    if(risk<=0){rejected.push({code:prev.thscode,name:a.name||prev.name||"",strategy:strategyFor(prev._streak).label,reason:"参考止损价与竞价价差不足"});continue;}
     const riskShares=Math.floor(500/risk/100)*100;
     const capitalShares=Math.floor(100000/price/100)*100;
     const maxShares=Math.min(riskShares,capitalShares);
     const minimumLot=prev.thscode.startsWith("688")?200:100;
     const shares=Math.floor(maxShares/minimumLot)*minimumLot;
-    if(shares<minimumLot) continue;
+    if(shares<minimumLot){rejected.push({code:prev.thscode,name:a.name||prev.name||"",strategy:strategyFor(prev._streak).label,reason:"按500元风险预算及10万元资金上限测算，不足最小申报单位"});continue;}
     const strat=strategyFor(prev._streak);
     candidates.push({code:prev.thscode,name:a.name||prev.name||"",strategy:strat.label,
       strategy_key:strat.key,streak_days:prev._streak,auction_price:Math.round(price*100)/100,
       premium_pct:Math.round(premium*100)/100,auction_amount:amount,
       stop_price:stop,shares,estimated_loss:Math.round(risk*shares*100)/100,
-      estimated_cost:Math.round(price*shares*100)/100});
+      estimated_cost:Math.round(price*shares*100)/100,
+      selection_reasons:["上一交易日涨停池记录符合非ST、非新股、未开板过滤","连板天数归入"+strat.label,
+        "竞价涨幅处于0.5%—4.0%临时区间","竞价价格、昨收价及成交额字段有效",
+        "按3%参考止损和500元理论风险预算可计算申报数量"]});
   }
   // 跨策略统一排序；同分时优先竞价成交额更高者。不是收益预测。
   candidates.sort((a,b)=>b.premium_pct-a.premium_pct || b.auction_amount-a.auction_amount);
+  for(const c of candidates.slice(3)) rejected.push({code:c.code,name:c.name,strategy:c.strategy,reason:"通过基础筛选，但按统一排序未进入全策略前三名"});
   const chosen=candidates.slice(0,3);
   const summary={one_to_two:0,two_to_three:0,high_board:0};
   for(const c of chosen) summary[c.strategy_key]++;
@@ -149,7 +158,7 @@ async function scan(env) {
     strategy:"仅包含一进二 / 二进三 / 高位接力三类策略",
     sort_rule:"先按竞价涨幅降序，再按竞价成交额降序；该顺序不是预测收益评分",
     status:chosen.length?"有待人工复核候选":"无合格标的，空仓",count:chosen.length,candidates:chosen,
-    strategy_summary:summary,
+    strategy_summary:summary,rejected_count:rejected.length,rejected:rejected.slice(0,30),
     note:"三策略合并后总计最多3只。暂沿用竞价涨幅0.5%至4.0%基础过滤，尚未完成分策略历史回测。风险股数按3%参考止损和500元预算估算；跳空、滑点、费用及流动性可能导致实际亏损超过500元，候选不是买入指令。"};
 }
 export default {async fetch(request,env){
