@@ -87,14 +87,14 @@ test("requires 5 percent premium after one-word or fast low-volume boards", () =
 });
 
 test("requires the documented fast-board time and volume evidence", () => {
-  const row = { ...base, previousBoardType: "fastLowVolume", previousVolumeRatio: 0.7, previousLimitUpTime: "09:31", openedTimes: 0, auctionPct: 5.2 };
+  const row = { ...base, previousBoardType: "fastLowVolume", previousVolumeRatio: 0.7, previousLimitUpTime: "09:36", openedTimes: 0, auctionPct: 5.2 };
   const result = screenCandidates([row], { nowMs: now });
   assert.equal(result.candidates.length, 0);
   assert.match(result.rejected[0].reason, /缩量秒板缺少09:35前/);
 });
 
 test("uses 200-share minimum lots for STAR Market candidates", () => {
-  const row = { ...base, code: "688001.SH", lastPrice: 100 };
+  const row = { ...base, code: "688001.SH", lastPrice: 40 };
   const result = screenCandidates([row], { nowMs: now });
   assert.equal(result.candidates.length, 1);
   assert.equal(result.candidates[0].suggestedShares % 200, 0);
