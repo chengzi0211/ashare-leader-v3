@@ -99,3 +99,13 @@ test("uses 200-share minimum lots for STAR Market candidates", () => {
   assert.equal(result.candidates.length, 1);
   assert.equal(result.candidates[0].suggestedShares % 200, 0);
 });
+
+
+test("allows above-6-percent auction only for a strong prior board confirmed at limit-up", () => {
+  const row = { ...base, auctionPct: 9.8, previousBoardType: "oneWord", openedTimes: 0, isLimitUpAtAuction: true };
+  const accepted = screenCandidates([row], { nowMs: now });
+  assert.equal(accepted.candidates.length, 1);
+  const rejected = screenCandidates([{ ...row, isLimitUpAtAuction: false }], { nowMs: now });
+  assert.equal(rejected.candidates.length, 0);
+  assert.match(rejected.rejected[0].reason, /超过6%/);
+});
