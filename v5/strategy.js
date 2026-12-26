@@ -66,19 +66,22 @@ function strategyGate(row) {
     if (!["oneWord", "fastLowVolume", "weakBoard"].includes(row.previousBoardType)) {
       return "前一日涨停质量分类缺失或不支持";
     }
-    if (row.previousBoardType === "oneWord" && row.openedTimes > 0) {
+    if (!Number.isFinite(Number(row.openedTimes))) return "前一日开板次数缺失";
+    if (row.previousBoardType === "oneWord" && Number(row.openedTimes) !== 0) {
       return "前一日一字板分类与开板次数矛盾";
     }
-    if (row.previousBoardType === "fastLowVolume" && row.previousVolumeRatio == null) {
-      return "缩量秒板缺少量比依据";
+    if (row.previousBoardType === "fastLowVolume" &&
+        (!Number.isFinite(Number(row.previousVolumeRatio)) || Number(row.previousVolumeRatio) <= 0)) {
+      return "缩量秒板缺少有效量比依据";
     }
-    if (row.previousBoardType === "weakBoard" && row.openedTimes == null) {
-      return "烂板缺少开板次数";
+    if (row.previousBoardType === "weakBoard" && Number(row.openedTimes) < 1) {
+      return "烂板分类与开板次数不符";
     }
   } else if (row.strategy === "twoToThree") {
     if (Number(row.previousConsecutiveBoards) !== 2) return "前一日连板高度不是2板";
   } else if (row.strategy === "highLevel") {
-    if (Number(row.previousConsecutiveBoards) < 3) return "前一日连板高度不足3板";
+    if (!Number.isFinite(Number(row.previousConsecutiveBoards)) ||
+        Number(row.previousConsecutiveBoards) < 3) return "前一日连板高度不足3板";
   } else {
     return "未知策略类型";
   }
@@ -88,7 +91,6 @@ function strategyGate(row) {
 function scoreRow(row, config) {
   const w = config.strategyWeights;
   const pct = Number(row.auctionPct);
-  const amount = Number(row.auctionAmount);
   const auctionScore = clamp(100 - Math.abs(pct - 4) * 22, 0, 100);
   const amountScore = clamp(Number(row.auctionAmountScore ?? 0), 0, 100);
   const boardScore = clamp(Number(row.boardQualityScore ?? 0), 0, 100);
