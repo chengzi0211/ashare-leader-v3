@@ -53,9 +53,11 @@ async function getAuctionSnapshots(env,symbols) {
   const result=[];
   for(let i=0;i<symbols.length;i+=100){
     const data=await thsGet(env,"/api/a-share/auction/snapshot",{thscodes:symbols.slice(i,i+100).join(","),stage:"final"});
-    // 实测接口返回的状态为 final / closed；其他状态一律不使用。
-    if(data.data_status!=="final" || data.auction_phase!=="closed")
-      throw new Error("集合竞价数据未达到 final/closed 终态，严格模式停止推荐");
+    // 只接受文档示例 final/ready 或用户此前实测 closed/final 两组状态。
+    const documentedFinal = data.auction_phase==="final" && data.data_status==="ready";
+    const observedFinal = data.auction_phase==="closed" && data.data_status==="final";
+    if(!documentedFinal && !observedFinal)
+      throw new Error("集合竞价状态不属于已确认终态组合，严格模式停止推荐");
     if(!Array.isArray(data.item)) throw new Error("集合竞价明细格式异常");
     result.push(...data.item);
   }
@@ -96,8 +98,10 @@ async function scan(env) {
     if(risk<=0) continue;
     const riskShares=Math.floor(500/risk/100)*100;
     const capitalShares=Math.floor(100000/price/100)*100;
-    const shares=Math.min(riskShares,capitalShares);
-    if(shares<100) continue;
+    const maxShares=Math.min(riskShares,capitalShares);
+    const minimumLot=prev.thscode.startsWith("688")?200:100;
+    const shares=Math.floor(maxShares/100)*100;
+    if(shares<minimumLot) continue;
     const strat=strategyFor(prev._streak);
     candidates.push({code:prev.thscode,name:a.name||prev.name||"",strategy:strat.label,
       strategy_key:strat.key,streak_days:prev._streak,auction_price:Math.round(price*100)/100,
