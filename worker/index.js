@@ -1,5 +1,16 @@
 const THS_API = "https://fuyao.aicubes.cn";
 
+// The provider historical-batch endpoint accepts at most 10 symbols per request.
+export function chunkCodes(values, size = 10) {
+  if (!Array.isArray(values) || !Number.isInteger(size) || size < 1) {
+    throw new TypeError("chunkCodes expects an array and a positive integer size");
+  }
+  const unique = [...new Set(values.filter(value => typeof value === "string" && value.length > 0))];
+  const chunks = [];
+  for (let i = 0; i < unique.length; i += size) chunks.push(unique.slice(i, i + size));
+  return chunks;
+}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: {
     "content-type": "application/json; charset=utf-8", "cache-control": "no-store"
@@ -112,19 +123,27 @@ async function getPreviousBars(env,codes,previousDate,today) {
   if(!codes.length) return new Map();
   const start=shanghaiMidnightMs(previousDate)-20*86400000;
   const end=shanghaiMidnightMs(today)+86400000-1;
-  const data=await thsGet(env,"/api/a-share/prices/historical-batch",{
-    thscodes:codes.join(","),interval:"1d",start,end,adjust:"none"
-  });
-  if(!Array.isArray(data.item)) throw new Error("候选股历史日K返回格式异常");
   const map=new Map();
-  for(const group of data.item){
-    if(!group?.thscode || !Array.isArray(group.item)) continue;
-    const bars=group.item.filter(b=>Number.isFinite(b.date_ms)&&
-      Number.isFinite(b.high_price)&&Number.isFinite(b.low_price)&&
-      Number.isFinite(b.close_price)&&Number.isFinite(b.open_price))
-      .sort((a,b)=>a.date_ms-b.date_ms);
-    const previousBar=bars.find(b=>ymd(shanghaiParts(new Date(b.date_ms)))===previousDate);
-    if(previousBar) map.set(group.thscode,previousBar);
+  // Fetch every candidate in provider-compliant batches. Do not silently limit
+  // structural-risk checks to the first ten auction-ranked symbols.
+  for(const batch of chunkCodes(codes,10)){
+    const data=await thsGet(env,"/api/a-share/prices/historical-batch",{
+      thscodes:batch.join(","),interval:"1d",start,end,adjust:"none"
+    });
+    if(!Array.isArray(data.item)) throw new Error("候选股历史日K返回格式异常");
+    const returned=data.item.map(group=>group?.thscode);
+    if(returned.some(code=>!code) || new Set(returned).size!==returned.length ||
+       returned.some(code=>!batch.includes(code)))
+      throw new Error("批量历史K线返回代码缺失、重复或超出请求范围");
+    for(const group of data.item){
+      if(!Array.isArray(group.item)) throw new Error("候选股历史日K分组格式异常");
+      const bars=group.item.filter(b=>Number.isFinite(b.date_ms)&&
+        Number.isFinite(b.high_price)&&Number.isFinite(b.low_price)&&
+        Number.isFinite(b.close_price)&&Number.isFinite(b.open_price))
+        .sort((a,b)=>a.date_ms-b.date_ms);
+      const previousBar=bars.find(b=>ymd(shanghaiParts(new Date(b.date_ms)))===previousDate);
+      if(previousBar) map.set(group.thscode,previousBar);
+    }
   }
   return map;
 }
@@ -232,8 +251,7 @@ async function scan(env) {
         "按结构止损和500元理论风险预算可计算申报数量"]});
   }
   // 获取入选候选的上一交易日日K；缺少K线时不虚构买点。
-  const historyCodes=candidates.slice().sort((a,b)=>b.premium_pct-a.premium_pct||b.auction_amount-a.auction_amount)
-    .slice(0,10).map(x=>x.code);
+  const historyCodes=[...new Set(candidates.map(x=>x.code))];
   const bars=await getPreviousBars(env,historyCodes,previous,today);
   for(let i=candidates.length-1;i>=0;i--){
     const c=candidates[i], bar=bars.get(c.code);
