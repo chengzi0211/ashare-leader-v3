@@ -1,23 +1,37 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b1220"><title>A股一进二严格选股 V3.1</title>
+<meta name="theme-color" content="#0b1220"><title>A股短线接力严格选股 V4.0</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0b1220;color:#eef4ff;font:15px system-ui,-apple-system,"PingFang SC",sans-serif}
-main{max-width:900px;margin:auto;padding:22px 16px 48px}.top,.line{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-h1{font-size:25px;margin:12px 0 5px}.muted,.note,.k{color:#9fb0c8}.pill,.card{border:1px solid #263650;border-radius:15px}.pill{padding:7px 12px;font-size:12px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}
+main{max-width:960px;margin:auto;padding:22px 16px 48px}.top,.line{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:25px;margin:12px 0 5px}.muted,.note,.k{color:#9fb0c8}.pill,.card,.strategy{border:1px solid #263650;border-radius:15px}.pill{padding:7px 12px;font-size:12px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}
 .card{background:#131f33;padding:17px;margin-top:14px}.k{font-size:12px}.v{font-size:23px;font-weight:700;margin-top:5px}.status{font-size:20px;font-weight:700;margin:8px 0}
 button{background:#39d6a0;border:0;border-radius:10px;padding:13px 19px;font-weight:800;font-size:15px;color:#06251c}button:disabled{opacity:.5}
 .note{font-size:13px;line-height:1.7}table{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}td,th{text-align:left;padding:10px 6px;border-bottom:1px solid #263650}th{color:#9fb0c8;font-weight:500}.empty{text-align:center;padding:24px;color:#9fb0c8}
-@media(max-width:620px){.grid{grid-template-columns:1fr}.v{font-size:20px}table{font-size:11px}}
+.strategies{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}.strategy{background:#101b2d;padding:13px}.strategy b{display:block;margin-bottom:5px}.tag{font-size:11px;color:#9fb0c8}
+@media(max-width:620px){.grid{grid-template-columns:1fr}.strategies{grid-template-columns:1fr}.v{font-size:20px}table{font-size:11px}}
 </style></head><body><main>
-<div class="top"><div><div class="pill">ASHARE LEADER · V3.1</div><h1>A股一进二严格选股</h1><div class="muted">09:25集合竞价终态 · 每天最多3只 · 单只理论风险预算500元</div></div><div class="pill" id="health">检查服务中…</div></div>
-<div class="grid"><div class="card"><div class="k">运行时间</div><div class="v">09:25后</div><div class="k">北京时间</div></div><div class="card"><div class="k">每日上限</div><div class="v">3只</div><div class="k">不凑数，不合格空仓</div></div><div class="card"><div class="k">单只风险预算</div><div class="v">¥500</div><div class="k">并限制单只估算投入不超过10万元</div></div></div>
-<div class="card"><div class="line"><div><div class="k">今日筛选结果</div><div class="status" id="status">等待运行</div><div class="note" id="detail">后台配置同花顺 THS_API_KEY 后，可在北京时间09:25后运行。</div></div><button id="run">开始选股</button></div></div>
+<div class="top"><div><div class="pill">ASHARE LEADER · V4.0</div><h1>A股短线接力严格选股</h1><div class="muted">四策略统一候选池 · 北京时间09:25后 · 每天总计最多3只</div></div><div class="pill" id="health">检查服务中…</div></div>
+<div class="grid"><div class="card"><div class="k">策略模块</div><div class="v">4类</div><div class="k">一进二 / 二进三 / 高位 / 反包</div></div><div class="card"><div class="k">每日推荐上限</div><div class="v">3只</div><div class="k">四策略合并排序，不按策略分别凑数</div></div><div class="card"><div class="k">单只风险预算</div><div class="v">¥500</div><div class="k">参考止损测算，非亏损保证</div></div></div>
+<div class="card"><b>四大策略</b><div class="strategies">
+<div class="strategy"><b>一进二</b><span class="tag">上一交易日首板，筛选次日接力机会</span></div>
+<div class="strategy"><b>二进三</b><span class="tag">上一交易日二连板，筛选晋级机会</span></div>
+<div class="strategy"><b>高位接力</b><span class="tag">上一交易日三板及以上，重点控制风险</span></div>
+<div class="strategy"><b>断板反包</b><span class="tag">需要断板历史及反包形态数据，数据源验证后启用</span></div>
+</div></div>
+<div class="card"><div class="line"><div><div class="k">今日筛选结果</div><div class="status" id="status">等待运行</div><div class="note" id="detail">配置同花顺 THS_API_KEY 后，在北京时间09:25后运行。</div></div><button id="run">开始选股</button></div></div>
 <div id="results"></div>
-<div class="card"><b>严格模式说明</b><p class="note">观察池为上一交易日首板涨停、非ST、非未开板新股且未开板的股票；匹配今日集合竞价终态快照，基础竞价涨幅区间为0.5%至4.0%。每日最多展示3只。数据缺失、权限不足、接口异常或竞价状态未就绪时一律不推荐，不使用模拟数据。当前规则尚未完成历史回测和实盘验证，候选须人工核验公告、板块规则、盘口和流动性。止损价仅用于风险测算，跳空、滑点、费用和流动性可能使实际亏损超过500元。</p></div>
+<div class="card"><b>严格模式与数据边界</b><p class="note">前三类策略当前从上一交易日涨停池的连板天数字段 continue_day_cnt 分类，并匹配今日集合竞价终态快照；竞价涨幅暂沿用0.5%至4.0%的基础过滤区间。四类合并后最多展示3只，不合格则空仓。断板反包目前未启用：仅凭涨停池不能可靠识别断板股，必须先验证可用的历史行情/断板数据接口。各策略差异化阈值尚未完成历史回测，当前结果仅为候选初筛，必须人工核对公告、板块、监管及盘口。参考止损按3%测算，跳空、滑点、费用和流动性可能导致实际亏损超过500元。</p></div>
 </main><script>
 const el=id=>document.getElementById(id);
-async function check(){try{const d=await(await fetch('/api/health')).json();el('health').textContent=d.api_key_configured?'同花顺Key已配置':'等待配置同花顺Key'}catch(e){el('health').textContent='服务连接异常'}}
-el('run').onclick=async()=>{const b=el('run');b.disabled=true;b.textContent='筛选中…';el('status').textContent='读取真实行情数据…';el('detail').textContent='查询交易日历、上一交易日首板涨停池及今日竞价终态数据';el('results').innerHTML='';try{const response=await fetch('/api/scan',{method:'POST'});const d=await response.json();el('status').textContent=d.status||'严格模式：不推荐';el('detail').textContent=d.error||d.note||'';if(d.candidates&&d.candidates.length){el('results').innerHTML='<div class="card"><b>候选股票（最多3只，需人工复核）</b><table><thead><tr><th>股票</th><th>竞价价</th><th>竞价涨幅</th><th>止损参考</th><th>股数</th><th>估算风险</th><th>估算投入</th></tr></thead><tbody>'+d.candidates.map(x=>'<tr><td>'+String(x.name).replace(/[&<>"]/g,'')+'<br>'+String(x.code).replace(/[&<>"]/g,'')+'</td><td>'+x.auction_price+'</td><td>'+x.premium_pct+'%</td><td>'+x.stop_price+'</td><td>'+x.shares+'</td><td>¥'+x.estimated_loss+'</td><td>¥'+x.estimated_cost+'</td></tr>').join('')+'</tbody></table></div>'}else{el('results').innerHTML='<div class="card empty">无合格标的 · 今日空仓</div>'}}catch(e){el('status').textContent='严格模式：不推荐';el('detail').textContent=e.message;el('results').innerHTML='<div class="card empty">数据异常，空仓</div>'}finally{b.disabled=false;b.textContent='重新选股'}};
+async function check(){try{const d=await(await fetch('/api/health')).json();el('health').textContent=d.api_key_configured?'同花顺Key已配置 · V'+d.version:'等待配置同花顺Key'}catch(e){el('health').textContent='服务连接异常'}}
+function safe(v){return String(v??'').replace(/[&<>"]/g,'')}
+el('run').onclick=async()=>{const b=el('run');b.disabled=true;b.textContent='筛选中…';el('status').textContent='读取真实行情数据…';el('detail').textContent='查询交易日历、涨停池、连板天数及今日竞价终态';el('results').innerHTML='';
+try{const response=await fetch('/api/scan',{method:'POST'});const d=await response.json();el('status').textContent=d.status||'严格模式：不推荐';el('detail').textContent=d.error||d.note||'';
+if(d.candidates?.length){el('results').innerHTML='<div class="card"><b>四策略合并候选（总计最多3只）</b><table><thead><tr><th>股票</th><th>策略</th><th>竞价涨幅</th><th>止损参考</th><th>股数</th><th>估算风险</th><th>估算投入</th></tr></thead><tbody>'+d.candidates.map(x=>'<tr><td>'+safe(x.name)+'<br>'+safe(x.code)+'</td><td>'+safe(x.strategy)+'<br>'+x.streak_days+'板</td><td>'+x.premium_pct+'%</td><td>'+x.stop_price+'</td><td>'+x.shares+'</td><td>¥'+x.estimated_loss+'</td><td>¥'+x.estimated_cost+'</td></tr>').join('')+'</tbody></table><p class="note">本次入选分布：一进二 '+(d.strategy_summary?.one_to_two||0)+'只；二进三 '+(d.strategy_summary?.two_to_three||0)+'只；高位接力 '+(d.strategy_summary?.high_board||0)+'只。</p></div>'}
+else{el('results').innerHTML='<div class="card empty">无合格标的 · 今日空仓</div>'}
+if(d.disabled_strategies?.broken_rebound){el('results').innerHTML+='<div class="card"><b>断板反包：暂未启用</b><p class="note">'+safe(d.disabled_strategies.broken_rebound.reason)+'</p></div>'}
+}catch(e){el('status').textContent='严格模式：不推荐';el('detail').textContent=e.message;el('results').innerHTML='<div class="card empty">数据异常，空仓</div>'}
+finally{b.disabled=false;b.textContent='重新选股'}};
 check();
 </script></body></html>
