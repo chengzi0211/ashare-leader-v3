@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  validateAvailableDates, validateOpportunityPage, collectHistoricalOpportunities
+} from "./history-opportunities.js";
+
+const event = (code = "600000.SH", ts = 1790000000000) => ({
+  thscode: code, warn_type: "AUCTION", warn_timestamp: ts,
+  bid_change_ratio: 0.035, bid_amount: 1000000
+});
+const page = (items, n, hasNext, total) => ({
+  mode: "history", trade_date: "2026-12-25", timestamp: 1790001000000,
+  item: items, pagination: { page: n, size: 2, total, has_next: hasNext }
+});
+
+test("validates sorted historical auction date coverage", () => {
+  assert.deepEqual(validateAvailableDates({
+    dates: ["2026-12-24", "2026-12-25"], latest_date: "2026-12-25"
+  }).dates, ["2026-12-24", "2026-12-25"]);
+  assert.throws(() => validateAvailableDates({
+    dates: ["2026-12-25", "2026-12-24"], latest_date: "2026-12-25"
+  }));
+});
+
+test("validates history mode, requested date, pagination and decimal ratio", () => {
+  assert.equal(validateOpportunityPage(page([event()], 1, false, 1),
+    "2026-12-25", 1, 2).item[0].bid_change_ratio, 0.035);
+  assert.throws(() => validateOpportunityPage(
+    {...page([event()], 1, false, 1), mode: "real_time"},
+    "2026-12-25", 1, 2));
+  assert.throws(() => validateOpportunityPage(
+    page([{...event(), bid_change_ratio: "3.5%"}], 1, false, 1),
+    "2026-12-25", 1, 2));
+});
+
+test("collects every page and marks the dataset as opportunity events only", async () => {
+  const result = await collectHistoricalOpportunities(async (_date, n) =>
+    n === 1 ? page([event()], 1, true, 2) : page([event("000001.SZ", 1790000000001)], 2, false, 2),
+  "2026-12-25", {pageSize: 2});
+  assert.equal(result.total, 2);
+  assert.equal(result.completeness, "opportunity_events_only");
+});
+
+test("fails closed on duplicate events, inconsistent totals and truncated pagination", async () => {
+  await assert.rejects(() => collectHistoricalOpportunities(async () =>
+    page([event()], 1, false, 2), "2026-12-25", {pageSize: 2}));
+  await assert.rejects(() => collectHistoricalOpportunities(async (_d, n) =>
+    page([event()], n, true, null), "2026-12-25", {pageSize: 2, maxPages: 2}));
+});
