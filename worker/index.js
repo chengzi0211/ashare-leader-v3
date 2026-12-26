@@ -94,7 +94,7 @@ async function getMarketReview(env,date,limitUps) {
   ]);
   const highest=limitUps.reduce((m,x)=>Math.max(m,Number(x.continue_day_cnt)||0),0);
   const sealRate=Number.isFinite(stats.seal_rate)?stats.seal_rate:null;
-  const weak=downs.length>=limitUps.length || (sealRate!==null && sealRate<0.50);
+  const weak=downs.length>limitUps.length || (sealRate!==null && sealRate<0.50);
   const strong=!weak && sealRate!==null && sealRate>=0.70 && limitUps.length>downs.length && breaks.length<=limitUps.length;
   const environment=weak?"偏弱":strong?"偏强":"中性";
   const expectation=weak?{min:1.0,normalMax:2.0}:strong?{min:1.0,normalMax:3.0}:{min:0.5,normalMax:2.5};
