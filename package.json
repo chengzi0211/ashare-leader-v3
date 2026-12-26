@@ -1,9 +1,11 @@
 {
   "name": "ashare-leader-v3",
   "private": true,
-  "version": "3.0.0",
+  "version": "5.0.0",
+  "type": "module",
   "scripts": {
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "test:v5": "node --test v5/*.test.js"
   },
   "devDependencies": {
     "wrangler": "^4.55.0"
