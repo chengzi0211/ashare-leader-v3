@@ -18,10 +18,15 @@ export function validateAvailableDates(data) {
   if (dates.length && dates.at(-1) !== data.latest_date) {
     throw new TypeError("latest_date 与日期列表末项不一致");
   }
-  if (!dates.length && data.latest_date !== null) {
-    throw new TypeError("日期列表为空但 latest_date 非空");
+  if (!dates.length || !isValidDate(data.latest_date)) {
+    throw new TypeError("历史竞价日期列表为空或 latest_date 无效");
   }
-  return { dates: [...dates], latest_date: data.latest_date };
+  return {
+    timestamp: data.timestamp,
+    source_updated_at: data.source_updated_at ?? null,
+    dates: [...dates],
+    latest_date: data.latest_date
+  };
 }
 
 export function validateOpportunityPage(data, expectedDate, expectedPage, expectedSize) {
@@ -94,4 +99,38 @@ export async function collectHistoricalOpportunities(fetchPage, date, { pageSize
     }
   }
   throw new TypeError("历史竞价机会超过最大分页数，拒绝返回不完整样本");
+}
+
+
+const DATES_ENDPOINT = "/api/a-share/special-data/auction-opportunity-dates";
+const OPPORTUNITIES_ENDPOINT = "/api/a-share/special-data/auction-stock-opportunities";
+
+// fetchData(path, params) must perform authenticated HTTPS and return the
+// unwrapped ApiResponse.data object. Credentials stay in the server environment.
+export async function loadHistoricalAuctionOpportunities(fetchData, date, options = {}) {
+  if (typeof fetchData !== "function" || !isValidDate(date)) {
+    throw new TypeError("历史竞价日期加载参数无效");
+  }
+  const available = validateAvailableDates(await fetchData(DATES_ENDPOINT, {}));
+  if (!available.dates.includes(date)) {
+    throw new RangeError("所选日期不在同花顺实际可用历史日期集合中");
+  }
+  const opportunities = await collectHistoricalOpportunities(
+    (requestedDate, page, size) => fetchData(OPPORTUNITIES_ENDPOINT, {
+      date: requestedDate,
+      market: "a_share",
+      exclude_st: true,
+      sort_by: "warn_time",
+      sort_order: "asc",
+      page,
+      size
+    }),
+    date,
+    options
+  );
+  return {
+    availability: available,
+    dataset: opportunities,
+    research_warning: "该数据集是历史竞价机会事件样本，不是全市场完整09:25竞价快照，不可据此宣称全市场策略胜率。"
+  };
 }
