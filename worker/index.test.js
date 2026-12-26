@@ -49,3 +49,14 @@ test("classifies a provisional fast low-volume board only with both early seal a
     openTimes: 0, limitUpTime: "09:31", volumeRatio5: 0.95
   }), "unclassified");
 });
+
+test("does not call contradictory one-word metadata a one-word board", () => {
+  assert.equal(classifyPreviousBoard({
+    open: 10, high: 10, low: 10, close: 10, openTimes: 1
+  }), "unclassified");
+});
+
+test("chunkCodes rejects malformed symbols instead of silently dropping them", () => {
+  assert.throws(() => chunkCodes(["600000.SH", ""]), TypeError);
+  assert.throws(() => chunkCodes(["600000.SH", null]), TypeError);
+});
