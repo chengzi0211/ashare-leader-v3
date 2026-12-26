@@ -36,7 +36,7 @@ test("fails closed when auction data is stale", () => {
 test("enforces 2%-6% auction premium", () => {
   const result = screenCandidates([{ ...base, auctionPct: 6.1 }], { nowMs: now });
   assert.equal(result.candidates.length, 0);
-  assert.match(result.rejected[0].reason, /2%～6%/);
+  assert.match(result.rejected[0].reason, /超过6%/);
 });
 
 test("requires previous-day limit-up evidence for one-to-two", () => {
