@@ -56,7 +56,7 @@ export function validateOpportunityPage(data, expectedDate, expectedPage, expect
   return data;
 }
 
-export async function collectHistoricalOpportunities(fetchPage, date, { pageSize = 100, maxPages = 500 } = {}) {
+export async function collectHistoricalOpportunities(fetchPage, date, { pageSize = 20, maxPages = 500 } = {}) {
   if (typeof fetchPage !== "function" || typeof date !== "string" || !DATE_RE.test(date) ||
       !Number.isInteger(pageSize) || pageSize < 1 ||
       !Number.isInteger(maxPages) || maxPages < 1) {
