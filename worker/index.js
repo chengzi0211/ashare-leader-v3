@@ -115,7 +115,8 @@ async function scan(env) {
   const summary={one_to_two:0,two_to_three:0,high_board:0,broken_rebound:0};
   for(const c of chosen) summary[c.strategy_key]++;
   return {trade_date:today,previous_trade_date:previous,generated_at:now,data_source:"同花顺金融数据 API",
-    strategy:"一进二 / 二进三 / 高位接力统一候选池；断板反包暂未启用",\n    sort_rule:"先按竞价涨幅降序，再按竞价成交额降序；该顺序不是预测收益评分",
+    strategy:"一进二 / 二进三 / 高位接力统一候选池；断板反包暂未启用",
+    sort_rule:"先按竞价涨幅降序，再按竞价成交额降序；该顺序不是预测收益评分",
     status:chosen.length?"有待人工复核候选":"无合格标的，空仓",count:chosen.length,candidates:chosen,
     strategy_summary:summary,disabled_strategies:{broken_rebound:brokenBoard},
     note:"四策略总计最多3只。当前仅对已验证数据可覆盖的前三类做初筛，暂沿用竞价涨幅0.5%至4.0%基础过滤，尚未完成分策略历史回测。风险股数按3%参考止损和500元预算估算；跳空、滑点、费用及流动性可能导致实际亏损超过500元，候选不是买入指令。"};
