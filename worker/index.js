@@ -40,14 +40,15 @@ async function getPreviousTradingDay(env,today) {
 async function getPreviousLimitUpPool(env,date) {
   const params={date_ms:shanghaiMidnightMs(date),page:1,size:200,sort_field:"continue_day_cnt",sort_dir:"asc"};
   const first=await thsGet(env,"/api/a-share/special-data/limit-up-pool",params);
-  const pages=Math.max(1,Math.min(Number(first.pagination?.pages||1),10));
+  const pages=Number(first.pagination?.pages||1);
+  if(!Number.isInteger(pages) || pages<1 || pages>10) throw new Error("涨停池分页数量异常或超过安全上限，严格模式停止推荐");
   const all=Array.isArray(first.item)?[...first.item]:[];
   for(let page=2;page<=pages;page++){
     const next=await thsGet(env,"/api/a-share/special-data/limit-up-pool",{...params,page});
     if(Array.isArray(next.item)) all.push(...next.item);
   }
   if(!all.length) throw new Error("上一交易日涨停池为空，不能生成接力候选");
-  return all.filter(x=>x.thscode && x.is_st===false && x.is_new===false && Number.isFinite(Number(x.open_times)) && Number(x.open_times)===0);
+  return all.filter(x=>x.thscode && x.is_st===false && x.is_new===false && typeof x.open_times==="number" && x.open_times===0);
 }
 async function getAuctionSnapshots(env,symbols) {
   const result=[];
@@ -84,6 +85,8 @@ async function scan(env) {
   const auction=await getAuctionSnapshots(env,symbols);
   if(!auction.length) throw new Error("今日集合竞价数据为空或接口权限不足");
   const byCode=new Map(auction.map(x=>[x.thscode,x]));
+  const missing=symbols.filter(code=>!byCode.has(code));
+  if(missing.length) throw new Error("集合竞价缺少"+missing.length+"只候选股票的数据，严格模式停止整批推荐");
   const candidates=[];
   for(const prev of eligible){
     const a=byCode.get(prev.thscode); if(!a) continue;
