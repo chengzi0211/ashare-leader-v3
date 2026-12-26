@@ -123,8 +123,8 @@ async function getPreviousBars(env,codes,previousDate,today) {
       Number.isFinite(b.high_price)&&Number.isFinite(b.low_price)&&
       Number.isFinite(b.close_price)&&Number.isFinite(b.open_price))
       .sort((a,b)=>a.date_ms-b.date_ms);
-    const last=bars.at(-1);
-    if(last && ymd(shanghaiParts(new Date(last.date_ms)))===previousDate) map.set(group.thscode,last);
+    const previousBar=bars.find(b=>ymd(shanghaiParts(new Date(b.date_ms)))===previousDate);
+    if(previousBar) map.set(group.thscode,previousBar);
   }
   return map;
 }
@@ -254,11 +254,16 @@ async function scan(env) {
     c.auction_expectation=c.premium_pct>marketReview.auction_expectation_range.normalMax?"超预期（高于昨日市场环境预期区间）":"符合预期（处于昨日市场环境对应区间）";
     c.market_environment=marketReview.environment;
     c.expected_auction_range=marketReview.auction_expectation_range.min+"%—"+marketReview.auction_expectation_range.normalMax+"%";
+    const entryCondition=c.strategy_key==="one_to_two"
+      ?"不在集合竞价直接追买；开盘后观察首个5分钟区间，回踩竞价价附近缩量企稳，再放量突破首个5分钟高点时才考虑。"
+      :c.strategy_key==="two_to_three"
+      ?"不在集合竞价直接追买；先确认昨日涨停价/昨日高点附近有承接，回踩不破后再观察放量突破首个5分钟高点。"
+      :"只观察高位分歧后的转强；回落至竞价价或昨日高点附近止跌、承接恢复后再观察突破，若开盘快速加速或明显偏离参考位则放弃追高。";
     c.buy_plan={
       entry_reference:Math.round(entryRef*100)/100,stop_price:structuralStop,shares,
       estimated_loss:Math.round(perShare*shares*100)/100,
       estimated_cost:Math.round(entryRef*shares*100)/100,
-      entry_condition:"不在集合竞价直接追买；开盘后观察首个5分钟区间，回踩竞价价/昨日高点附近不破，再放量突破首个5分钟高点时才考虑。需人工看实时盘口。",
+      entry_condition:entryCondition+" 首个5分钟高点及盘口承接需人工实时确认，当前接口未提供盘中分钟线。",
       invalidation:"开盘后持续跌破竞价价，或有效跌破昨日最低价，放弃该计划；不补仓摊平。",
       basis:"买点参考取竞价价与昨日最高价较高者；保护止损取昨日最低价与竞价价下方3%两者较低者。"
     };
