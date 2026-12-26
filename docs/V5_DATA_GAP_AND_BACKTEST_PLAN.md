@@ -66,6 +66,6 @@ V5 评分基础模块还要求以下信息，但当前 Worker 数据链路尚未
 - `worker/history-opportunities.test.js`：覆盖日期排序、历史/实时模式混淆、比例字段类型、分页完整性、重复事件和分页截断等 fail-closed 场景。
 - 采集结果显式标记 `completeness: "opportunity_events_only"`，防止被误认为全市场09:25快照。
 - `bid_change_ratio` 按小数比例原样保留；与当日竞价快照的 `auction_pct`（百分数原值）不得直接混用。
-- 该模块目前只是可测试的采集/校验层，尚未接入 Worker 路由、尚未用用户的 THS_API_KEY 实际请求验证；测试文件已提交，但本轮尚未取得 CI 执行结果。
+- 该模块目前只是可测试的采集/校验层，尚未接入 Worker 路由、尚未用用户的 THS_API_KEY 实际请求验证；采集模块的5项独立 Node 测试已在本地执行并通过（5/5）；完整项目测试套件、GitHub CI 和真实 THS API 请求仍未验证。
 
 官方接口约束：历史机会接口 `page` 从1开始、`size` 最大20；可用日期由独立日期接口返回。机会记录可能同一股票多条，且不是全市场完整竞价母样本。
