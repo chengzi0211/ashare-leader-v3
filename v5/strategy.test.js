@@ -42,3 +42,17 @@ test("never returns more than three candidates", () => {
   const result = screenCandidates(rows, { nowMs: now });
   assert.ok(result.candidates.length <= 3);
 });
+
+test("rejects high-level candidate when prior board count is missing", () => {
+  const row = { ...base, strategy: "highLevel", previousConsecutiveBoards: undefined };
+  const result = screenCandidates([row], { nowMs: now });
+  assert.equal(result.candidates.length, 0);
+  assert.match(result.rejected[0].reason, /连板高度不足/);
+});
+
+test("rejects one-word classification if the prior session opened", () => {
+  const row = { ...base, previousBoardType: "oneWord", openedTimes: 1 };
+  const result = screenCandidates([row], { nowMs: now });
+  assert.equal(result.candidates.length, 0);
+  assert.match(result.rejected[0].reason, /一字板分类/);
+});
