@@ -205,6 +205,10 @@ async function getAuctionSnapshots(env,symbols,tradeDate) {
   }
   return result;
 }
+export function isKnownOneToTwoBoardType(boardType) {
+  return boardType === "oneWord" || boardType === "fastLowVolume" || boardType === "weakBoard";
+}
+
 function strategyFor(streak) {
   if(streak===1) return {key:"one_to_two",label:"一进二"};
   if(streak===2) return {key:"two_to_three",label:"二进三"};
@@ -300,6 +304,10 @@ async function scan(env) {
     const isStrongPreviousBoard=isOneWord||isFastLowVolume;
     const isBrokenBoard=boardType==="weakBoard";
     const code=c.code;
+    if(c.strategy_key==="one_to_two" && !isKnownOneToTwoBoardType(boardType)){
+      rejected.push({code:c.code,name:c.name,strategy:c.strategy,reason:"一进二前日板型信息缺失或矛盾，严格模式不推荐"});
+      candidates.splice(i,1);continue;
+    }
     const limitPct=(code.startsWith("300")||code.startsWith("301")||code.startsWith("688")||code.startsWith("689"))?20:
       (code.startsWith("8")||code.startsWith("4")||code.startsWith("92"))?30:10;
     const atLimitUp=c.premium_pct>=limitPct-0.8;
