@@ -93,14 +93,19 @@ async function getMarketReview(env,date,limitUps) {
     thsGet(env,"/api/a-share/special-data/limit-up-statistics",{date:date.slice(0,4)+"-"+date.slice(4,6)+"-"+date.slice(6,8)})
   ]);
   const highest=limitUps.reduce((m,x)=>Math.max(m,Number(x.continue_day_cnt)||0),0);
+  const sealRate=Number.isFinite(stats.seal_rate)?stats.seal_rate:null;
+  const weak=downs.length>=limitUps.length || (sealRate!==null && sealRate<0.50);
+  const strong=!weak && sealRate!==null && sealRate>=0.70 && limitUps.length>downs.length && breaks.length<=limitUps.length;
+  const environment=weak?"偏弱":strong?"偏强":"中性";
+  const expectation=weak?{min:1.0,normalMax:2.0}:strong?{min:1.0,normalMax:3.0}:{min:0.5,normalMax:2.5};
   return {
     trade_date:date,limit_up_count:limitUps.length,limit_down_count:downs.length,
-    limit_break_count:breaks.length,highest_board:highest,
-    seal_rate:Number.isFinite(stats.seal_rate)?stats.seal_rate:null,
+    limit_break_count:breaks.length,highest_board:highest,seal_rate:sealRate,
     open_stock_count:Number.isInteger(stats.open_stock_count)?stats.open_stock_count:null,
     touched_limit_up_stock_count:Number.isInteger(stats.touched_limit_up_stock_count)?stats.touched_limit_up_stock_count:null,
     page_boards:Array.isArray(stats.page_boards)?stats.page_boards:[],
-    note:"以上为上一交易日真实盘面统计，用于判断接力环境；不单凭某个指标自动判定市场强弱。"
+    environment,auction_expectation_range:expectation,
+    note:"环境分档及竞价预期区间为临时规则，尚未经过历史回测；仅把上一交易日涨跌停、炸板和封板率作为背景，不代表收益预测。"
   };
 }
 async function getPreviousBars(env,codes,previousDate,today) {
@@ -197,7 +202,12 @@ async function scan(env) {
     }
     // 暂沿用已写入 V3.1 的竞价涨幅基础过滤区间；策略差异化阈值须经历史回测后再启用。
     if(premium<0.5 || premium>4.0){
-      rejected.push({code:prev.thscode,name:a.name||prev.name||"",strategy:strategyFor(prev._streak).label,reason:"竞价涨幅不在0.5%—4.0%区间"});continue;
+      rejected.push({code:prev.thscode,name:a.name||prev.name||"",strategy:strategyFor(prev._streak).label,reason:"竞价涨幅不在0.5%—4.0%基础区间"});continue;
+    }
+    const expected=marketReview.auction_expectation_range;
+    if(premium<expected.min){
+      rejected.push({code:prev.thscode,name:a.name||prev.name||"",strategy:strategyFor(prev._streak).label,
+        reason:"竞价涨幅低于昨日"+marketReview.environment+"市场环境对应的预期下限"+expected.min+"%"});continue;
     }
     const stop=Math.floor(price*0.97*100)/100;
     const risk=Math.round((price-stop)*100)/100;
@@ -241,7 +251,9 @@ async function scan(env) {
       candidates.splice(i,1);continue;
     }
     c.previous_day={open:bar.open_price,high:bar.high_price,low:bar.low_price,close:bar.close_price,turnover:bar.turnover};
-    c.auction_expectation=c.premium_pct>=2?"超预期（竞价涨幅处于临时区间上半段）":"符合基础预期（竞价涨幅处于临时区间下半段）";
+    c.auction_expectation=c.premium_pct>marketReview.auction_expectation_range.normalMax?"超预期（高于昨日市场环境预期区间）":"符合预期（处于昨日市场环境对应区间）";
+    c.market_environment=marketReview.environment;
+    c.expected_auction_range=marketReview.auction_expectation_range.min+"%—"+marketReview.auction_expectation_range.normalMax+"%";
     c.buy_plan={
       entry_reference:Math.round(entryRef*100)/100,stop_price:structuralStop,shares,
       estimated_loss:Math.round(perShare*shares*100)/100,
@@ -264,7 +276,7 @@ async function scan(env) {
     sort_rule:"先按竞价涨幅降序，再按竞价成交额降序；该顺序不是预测收益评分",
     status:chosen.length?"有待人工复核候选":"无合格标的，空仓",count:chosen.length,candidates:chosen,
     strategy_summary:summary,rejected_count:rejected.length,rejected:rejected.slice(0,30),
-    note:"三策略合并后总计最多3只。竞价预期分档与买点规则为待回测的临时规则，不构成买入指令。风险股数按昨日结构低点与竞价价下方3%保护位中较低者估算；跳空、滑点、费用及流动性可能导致实际亏损超过500元。"};
+    note:"三策略合并后总计最多3只。昨日市场环境分档、竞价预期区间与买点规则均为待回测的临时规则，不构成买入指令。风险股数按昨日结构低点与竞价价下方3%保护位中较低者估算；跳空、滑点、费用及流动性可能导致实际亏损超过500元。"};
 }
 export default {async fetch(request,env){
   const u=new URL(request.url);
