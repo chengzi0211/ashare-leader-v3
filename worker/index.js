@@ -4,16 +4,18 @@ export function classifyPreviousBoard({
   open, high, low, close, openTimes, limitUpTime, volumeRatio5
 }) {
   const prices = [open, high, low, close].map(Number);
-  if (prices.every(Number.isFinite) &&
-      Math.max(...prices) - Math.min(...prices) <= 0.011) return "oneWord";
-  if (Number.isFinite(Number(openTimes)) && Number(openTimes) > 0) return "weakBoard";
+  const opens = Number(openTimes);
+  const isFlatOHLC = prices.every(Number.isFinite) &&
+    Math.max(...prices) - Math.min(...prices) <= 0.011;
+  if (isFlatOHLC) return opens === 0 ? "oneWord" : "unclassified";
+  if (Number.isFinite(opens) && opens > 0) return "weakBoard";
   const match = typeof limitUpTime === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(limitUpTime)
     ? limitUpTime.match(/^(\d{2}):(\d{2})$/) : null;
   const minutes = match ? Number(match[1]) * 60 + Number(match[2]) : null;
   const ratio = Number(volumeRatio5);
   // Provisional, auditable definition: limit-up time by 09:35 and volume <=80%
   // of the preceding five sessions. Calibrate this rule with point-in-time data.
-  if (Number(openTimes) === 0 && minutes !== null && minutes <= 9 * 60 + 35 &&
+  if (opens === 0 && minutes !== null && minutes <= 9 * 60 + 35 &&
       Number.isFinite(ratio) && ratio > 0 && ratio <= 0.8) return "fastLowVolume";
   return "unclassified";
 }
@@ -23,7 +25,10 @@ export function chunkCodes(values, size = 10) {
   if (!Array.isArray(values) || !Number.isInteger(size) || size < 1) {
     throw new TypeError("chunkCodes expects an array and a positive integer size");
   }
-  const unique = [...new Set(values.filter(value => typeof value === "string" && value.length > 0))];
+  if (values.some(value => typeof value !== "string" || value.trim().length === 0)) {
+    throw new TypeError("chunkCodes does not accept blank or non-string symbols");
+  }
+  const unique = [...new Set(values.map(value => value.trim()))];
   const chunks = [];
   for (let i = 0; i < unique.length; i += size) chunks.push(unique.slice(i, i + size));
   return chunks;
