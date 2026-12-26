@@ -1,6 +1,5 @@
 const THS_API = "https://fuyao.aicubes.cn";
 
-// The provider historical-batch endpoint accepts at most 10 symbols per request.
 export function classifyPreviousBoard({
   open, high, low, close, openTimes, limitUpTime, volumeRatio5
 }) {
@@ -8,8 +7,8 @@ export function classifyPreviousBoard({
   if (prices.every(Number.isFinite) &&
       Math.max(...prices) - Math.min(...prices) <= 0.011) return "oneWord";
   if (Number.isFinite(Number(openTimes)) && Number(openTimes) > 0) return "weakBoard";
-  const match = typeof limitUpTime === "string" && /^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(limitUpTime)
-    ? limitUpTime.match(/^(\\d{2}):(\\d{2})$/) : null;
+  const match = typeof limitUpTime === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(limitUpTime)
+    ? limitUpTime.match(/^(\d{2}):(\d{2})$/) : null;
   const minutes = match ? Number(match[1]) * 60 + Number(match[2]) : null;
   const ratio = Number(volumeRatio5);
   // Provisional, auditable definition: limit-up time by 09:35 and volume <=80%
@@ -19,6 +18,7 @@ export function classifyPreviousBoard({
   return "unclassified";
 }
 
+// The provider historical-batch endpoint accepts at most 10 symbols per request.
 export function chunkCodes(values, size = 10) {
   if (!Array.isArray(values) || !Number.isInteger(size) || size < 1) {
     throw new TypeError("chunkCodes expects an array and a positive integer size");
