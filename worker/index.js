@@ -67,7 +67,7 @@ async function getPreviousLimitUpPool(env,date) {
   return all.filter(x=>x.is_st===false && x.is_new===false &&
     typeof x.open_times==="number" && x.open_times===0);
 }
-async function getAuctionSnapshots(env,symbols) {
+async function getAuctionSnapshots(env,symbols,tradeDate) {
   const result=[];
   for(let i=0;i<symbols.length;i+=100){
     const batch=symbols.slice(i,i+100);
@@ -77,6 +77,13 @@ async function getAuctionSnapshots(env,symbols) {
     const observedFinal = data.auction_phase==="closed" && data.data_status==="final";
     if(!documentedFinal && !observedFinal)
       throw new Error("集合竞价状态不属于已确认终态组合，严格模式停止推荐");
+    if(!Number.isFinite(data.timestamp) || data.timestamp<=0)
+      throw new Error("集合竞价缺少有效数据时间戳，严格模式停止推荐");
+    const ageMs=Date.now()-data.timestamp;
+    if(ageMs < -60000 || ageMs > 6*60*1000)
+      throw new Error("集合竞价数据时间戳超出允许的新鲜度范围，严格模式停止推荐");
+    if(ymd(shanghaiParts(new Date(data.timestamp)))!==tradeDate)
+      throw new Error("集合竞价数据不属于今日交易日，严格模式停止推荐");
     if(!Array.isArray(data.item) || !Number.isInteger(data.total) || data.total!==data.item.length)
       throw new Error("集合竞价明细数量与total不一致，严格模式停止推荐");
     const returned=data.item.map(x=>x?.thscode);
@@ -105,7 +112,7 @@ async function scan(env) {
     status:"无合格标的，空仓",count:0,candidates:[],strategy_summary:{one_to_two:0,two_to_three:0,high_board:0,broken_rebound:0},
     disabled_strategies:{broken_rebound:brokenBoard},note:"上一交易日没有符合条件的接力候选。"};
   const symbols=[...new Set(eligible.map(x=>x.thscode))];
-  const auction=await getAuctionSnapshots(env,symbols);
+  const auction=await getAuctionSnapshots(env,symbols,today);
   if(!auction.length) throw new Error("今日集合竞价数据为空或接口权限不足");
   const byCode=new Map(auction.map(x=>[x.thscode,x]));
   const missing=symbols.filter(code=>!byCode.has(code));
