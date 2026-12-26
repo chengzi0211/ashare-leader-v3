@@ -1,25 +1,30 @@
 // Historical auction-opportunity adapter. This endpoint returns opportunity events,
 // not a complete point-in-time market-wide 09:25 auction snapshot.
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_RE = /^\\d{4}-\\d{2}-\\d{2}$/;
+
+function isValidDate(value) {
+  if (typeof value !== "string" || !DATE_RE.test(value)) return false;
+  const parsed = new Date(value + "T00:00:00Z");
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
 
 export function validateAvailableDates(data) {
-  if (!data || !Array.isArray(data.dates) || typeof data.latest_date !== "string") {
-    throw new TypeError("历史竞价日期响应缺少 dates/latest_date");
+  if (!data || !Array.isArray(data.dates) || typeof data.latest_date !== "string" ||
+      !Number.isFinite(data.timestamp) || data.timestamp <= 0 ||
+      (data.source_updated_at !== null && data.source_updated_at !== undefined &&
+       (!Number.isFinite(data.source_updated_at) || data.source_updated_at <= 0))) {
+    throw new TypeError("历史竞价日期响应缺少有效时间戳、dates 或 latest_date");
   }
   const dates = data.dates;
-  if (dates.some(d => typeof d !== "string" || !DATE_RE.test(d) ||
-      Number.isNaN(Date.parse(d + "T00:00:00Z")))) {
+  if (dates.some(d => !isValidDate(d))) {
     throw new TypeError("历史竞价日期包含无效日期");
   }
   if (new Set(dates).size !== dates.length ||
       dates.some((d, i) => i > 0 && dates[i - 1] >= d)) {
     throw new TypeError("历史竞价日期必须严格升序且不能重复");
   }
-  if (dates.length && dates.at(-1) !== data.latest_date) {
-    throw new TypeError("latest_date 与日期列表末项不一致");
-  }
-  if (!dates.length || !isValidDate(data.latest_date)) {
-    throw new TypeError("历史竞价日期列表为空或 latest_date 无效");
+  if (!dates.length || dates.at(-1) !== data.latest_date || !isValidDate(data.latest_date)) {
+    throw new TypeError("历史竞价日期列表为空或 latest_date 与末项不一致");
   }
   return {
     timestamp: data.timestamp,
