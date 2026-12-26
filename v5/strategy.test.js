@@ -109,3 +109,19 @@ test("allows above-6-percent auction only for a strong prior board confirmed at 
   assert.equal(rejected.candidates.length, 0);
   assert.match(rejected.rejected[0].reason, /超过6%/);
 });
+
+
+test("rejects null prior-day open count instead of treating it as zero", () => {
+  const row = { ...base, auctionPct: 5, previousBoardType: "oneWord", openedTimes: null };
+  const result = screenCandidates([row], { nowMs: now });
+  assert.equal(result.candidates.length, 0);
+  assert.match(result.rejected[0].reason, /开板次数缺失/);
+});
+
+test("rejects null or string previous board count", () => {
+  for (const value of [null, "2"]) {
+    const result = screenCandidates([{ ...base, strategy: "twoToThree", previousConsecutiveBoards: value }], { nowMs: now });
+    assert.equal(result.candidates.length, 0);
+    assert.match(result.rejected[0].reason, /连板高度不是2板/);
+  }
+});
