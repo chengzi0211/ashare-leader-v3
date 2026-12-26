@@ -1,4 +1,5 @@
 name: Validate worker and page
+run-name: Validate ${{ github.ref_name }}
 on:
   pull_request:
   push:
