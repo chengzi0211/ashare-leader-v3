@@ -105,12 +105,10 @@ async function scan(env) {
   if(hh!==9 || mm<25 || mm>29) throw new Error("严格模式仅允许北京时间09:25至09:29运行，错过集合竞价窗口不追补推荐");
   const today=ymd(now), previous=await getPreviousTradingDay(env,today);
   const pool=await getPreviousLimitUpPool(env,previous);
-  const eligible=pool.map(x=>({...x,_streak:Number(x.continue_day_cnt)}))
-    .filter(x=>Number.isFinite(x._streak) && x._streak>=1 && strategyFor(x._streak));
-  const brokenBoard={enabled:false,reason:"当前已验证的接口只提供涨停池，无法可靠识别断板股及其反包形态；数据源验证前不启用，避免误报。"};
+  const eligible=pool.map(x=>({...x,_streak:x.continue_day_cnt}))
+    .filter(x=>Number.isInteger(x._streak) && x._streak>=1 && strategyFor(x._streak));
   if(!eligible.length) return {trade_date:today,previous_trade_date:previous,generated_at:now,
-    status:"无合格标的，空仓",count:0,candidates:[],strategy_summary:{one_to_two:0,two_to_three:0,high_board:0,broken_rebound:0},
-    disabled_strategies:{broken_rebound:brokenBoard},note:"上一交易日没有符合条件的接力候选。"};
+    status:"无合格标的，空仓",count:0,candidates:[],strategy_summary:{one_to_two:0,two_to_three:0,high_board:0},note:"上一交易日没有符合条件的接力候选。"};
   const symbols=[...new Set(eligible.map(x=>x.thscode))];
   const auction=await getAuctionSnapshots(env,symbols,today);
   if(!auction.length) throw new Error("今日集合竞价数据为空或接口权限不足");
@@ -133,7 +131,7 @@ async function scan(env) {
     const capitalShares=Math.floor(100000/price/100)*100;
     const maxShares=Math.min(riskShares,capitalShares);
     const minimumLot=prev.thscode.startsWith("688")?200:100;
-    const shares=Math.floor(maxShares/100)*100;
+    const shares=Math.floor(maxShares/minimumLot)*minimumLot;
     if(shares<minimumLot) continue;
     const strat=strategyFor(prev._streak);
     candidates.push({code:prev.thscode,name:a.name||prev.name||"",strategy:strat.label,
@@ -145,14 +143,14 @@ async function scan(env) {
   // 跨策略统一排序；同分时优先竞价成交额更高者。不是收益预测。
   candidates.sort((a,b)=>b.premium_pct-a.premium_pct || b.auction_amount-a.auction_amount);
   const chosen=candidates.slice(0,3);
-  const summary={one_to_two:0,two_to_three:0,high_board:0,broken_rebound:0};
+  const summary={one_to_two:0,two_to_three:0,high_board:0};
   for(const c of chosen) summary[c.strategy_key]++;
   return {trade_date:today,previous_trade_date:previous,generated_at:now,data_source:"同花顺金融数据 API",
-    strategy:"一进二 / 二进三 / 高位接力统一候选池；断板反包暂未启用",
+    strategy:"仅包含一进二 / 二进三 / 高位接力三类策略",
     sort_rule:"先按竞价涨幅降序，再按竞价成交额降序；该顺序不是预测收益评分",
     status:chosen.length?"有待人工复核候选":"无合格标的，空仓",count:chosen.length,candidates:chosen,
-    strategy_summary:summary,disabled_strategies:{broken_rebound:brokenBoard},
-    note:"四策略总计最多3只。当前仅对已验证数据可覆盖的前三类做初筛，暂沿用竞价涨幅0.5%至4.0%基础过滤，尚未完成分策略历史回测。风险股数按3%参考止损和500元预算估算；跳空、滑点、费用及流动性可能导致实际亏损超过500元，候选不是买入指令。"};
+    strategy_summary:summary,
+    note:"三策略合并后总计最多3只。暂沿用竞价涨幅0.5%至4.0%基础过滤，尚未完成分策略历史回测。风险股数按3%参考止损和500元预算估算；跳空、滑点、费用及流动性可能导致实际亏损超过500元，候选不是买入指令。"};
 }
 export default {async fetch(request,env){
   const u=new URL(request.url);
