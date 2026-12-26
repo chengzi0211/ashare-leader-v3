@@ -3,9 +3,11 @@
   "private": true,
   "version": "3.0.0",
   "scripts": {
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "test": "node --test"
   },
   "devDependencies": {
     "wrangler": "^4.55.0"
-  }
+  },
+  "type": "module"
 }
