@@ -47,7 +47,7 @@ async function getPreviousLimitUpPool(env,date) {
     if(Array.isArray(next.item)) all.push(...next.item);
   }
   if(!all.length) throw new Error("上一交易日涨停池为空，不能生成接力候选");
-  return all.filter(x=>x.thscode && x.is_st!==true && x.is_new!==true && Number(x.open_times??0)===0);
+  return all.filter(x=>x.thscode && x.is_st===false && x.is_new===false && Number.isFinite(Number(x.open_times)) && Number(x.open_times)===0);
 }
 async function getAuctionSnapshots(env,symbols) {
   const result=[];
@@ -69,7 +69,7 @@ function strategyFor(streak) {
 }
 async function scan(env) {
   const now=shanghaiParts(), hh=Number(now.hour), mm=Number(now.minute);
-  if(hh<9 || (hh===9 && mm<25)) throw new Error("请在北京时间09:25集合竞价结束后运行");
+  if(hh!==9 || mm<25 || mm>29) throw new Error("严格模式仅允许北京时间09:25至09:29运行，错过集合竞价窗口不追补推荐");
   const today=ymd(now), previous=await getPreviousTradingDay(env,today);
   const pool=await getPreviousLimitUpPool(env,previous);
   const eligible=pool.map(x=>({...x,_streak:Number(x.continue_day_cnt)}))
@@ -91,7 +91,7 @@ async function scan(env) {
        !Number.isFinite(amount)||amount<=0||!Number.isFinite(premium)) continue;
     // 暂沿用已写入 V3.1 的竞价涨幅基础过滤区间；策略差异化阈值须经历史回测后再启用。
     if(premium<0.5 || premium>4.0) continue;
-    const stop=Math.round(price*0.97*100)/100;
+    const stop=Math.floor(price*0.97*100)/100;
     const risk=Math.round((price-stop)*100)/100;
     if(risk<=0) continue;
     const riskShares=Math.floor(500/risk/100)*100;
@@ -111,7 +111,7 @@ async function scan(env) {
   const summary={one_to_two:0,two_to_three:0,high_board:0,broken_rebound:0};
   for(const c of chosen) summary[c.strategy_key]++;
   return {trade_date:today,previous_trade_date:previous,generated_at:now,data_source:"同花顺金融数据 API",
-    strategy:"一进二 / 二进三 / 高位接力统一候选池；断板反包暂未启用",
+    strategy:"一进二 / 二进三 / 高位接力统一候选池；断板反包暂未启用",\n    sort_rule:"先按竞价涨幅降序，再按竞价成交额降序；该顺序不是预测收益评分",
     status:chosen.length?"有待人工复核候选":"无合格标的，空仓",count:chosen.length,candidates:chosen,
     strategy_summary:summary,disabled_strategies:{broken_rebound:brokenBoard},
     note:"四策略总计最多3只。当前仅对已验证数据可覆盖的前三类做初筛，暂沿用竞价涨幅0.5%至4.0%基础过滤，尚未完成分策略历史回测。风险股数按3%参考止损和500元预算估算；跳空、滑点、费用及流动性可能导致实际亏损超过500元，候选不是买入指令。"};
