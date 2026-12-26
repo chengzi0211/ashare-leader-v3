@@ -9,9 +9,14 @@
   "lotSize": 100,
   "stopDistancePct": 3,
   "feeSlippageReservePct": 0.5,
-  "strategies": ["oneToTwo", "twoToThree", "highLevel"],
+  "strategies": [
+    "oneToTwo",
+    "twoToThree",
+    "highLevel"
+  ],
   "strictMode": true,
   "allowMockData": false,
   "requireTimestampedAuctionSnapshot": true,
-  "note": "评分阈值和权重均为待历史回测验证的初始研究参数，不得宣称已验证胜率。"
+  "note": "评分阈值和权重均为待历史回测验证的初始研究参数，不得宣称已验证胜率。",
+  "maxCapital": 100000
 }
