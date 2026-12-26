@@ -1,6 +1,6 @@
 // Historical auction-opportunity adapter. This endpoint returns opportunity events,
 // not a complete point-in-time market-wide 09:25 auction snapshot.
-const DATE_RE = /^\\d{4}-\\d{2}-\\d{2}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function isValidDate(value) {
   if (typeof value !== "string" || !DATE_RE.test(value)) return false;
