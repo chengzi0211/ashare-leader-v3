@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A股一进二严格选股 V3.0</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#eef4ff;font:15px system-ui,-apple-system,"PingFang SC",sans-serif}
+main{max-width:900px;margin:auto;padding:22px 16px 48px}.top,.line{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:25px;margin:12px 0 5px}.muted,.note,.k{color:#9fb0c8}.pill,.card{border:1px solid #263650;border-radius:15px}.pill{padding:7px 12px;font-size:12px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:20px 0}
+.card{background:#131f33;padding:17px;margin-top:14px}.k{font-size:12px}.v{font-size:23px;font-weight:700;margin-top:5px}.status{font-size:20px;font-weight:700;margin:8px 0}
+button{background:#39d6a0;border:0;border-radius:10px;padding:13px 19px;font-weight:800;font-size:15px;color:#06251c}button:disabled{opacity:.5}
+.note{font-size:13px;line-height:1.7}table{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}td,th{text-align:left;padding:10px 6px;border-bottom:1px solid #263650}th{color:#9fb0c8;font-weight:500}.empty{text-align:center;padding:24px;color:#9fb0c8}
+@media(max-width:620px){.grid{grid-template-columns:1fr}.v{font-size:20px}table{font-size:11px}}
+</style></head><body><main>
+<div class="top"><div><div class="pill">ASHARE LEADER · V3.0</div><h1>A股一进二严格选股</h1><div class="muted">集合竞价后运行 · 最多3只 · 单只理论风险预算500元</div></div><div class="pill" id="health">检查服务中…</div></div>
+<div class="grid"><div class="card"><div class="k">运行时间</div><div class="v">09:25后</div><div class="k">北京时间</div></div><div class="card"><div class="k">每日上限</div><div class="v">3只</div><div class="k">不凑数</div></div><div class="card"><div class="k">单只风险预算</div><div class="v">¥500</div><div class="k">理论测算，不保证实际亏损</div></div></div>
+<div class="card"><div class="line"><div><div class="k">今日筛选结果</div><div class="status" id="status">等待运行</div><div class="note" id="detail">先配置 Tushare Token。交易日北京时间09:25后运行。</div></div><button id="run">开始选股</button></div></div>
+<div id="results"></div>
+<div class="card"><b>严格模式说明</b><p class="note">以昨日涨停股为观察池，匹配今日集合竞价数据。当前为基础规则版本，未完成历史回测和实盘验证。数据缺失或接口不可用时一律不推荐，不使用模拟数据。候选必须人工核验公告、板块规则、盘口和流动性；止损无法保证跳空情况下实际亏损不超过500元。</p></div>
+</main><script>
+const el=id=>document.getElementById(id);
+async function check(){try{const d=await(await fetch('/api/health')).json();el('health').textContent=d.token_configured?'Tushare已配置':'等待配置Token'}catch(e){el('health').textContent='服务连接异常'}}
+el('run').onclick=async()=>{const b=el('run');b.disabled=true;b.textContent='筛选中…';el('status').textContent='读取真实行情数据…';el('detail').textContent='查询交易日历、昨日涨停池及今日竞价数据';el('results').innerHTML='';try{const d=await(await fetch('/api/scan',{method:'POST'})).json();el('status').textContent=d.status||'严格模式：不推荐';el('detail').textContent=d.error||d.note||'';if(d.candidates&&d.candidates.length){el('results').innerHTML='<div class="card"><b>候选股票（最多3只）</b><table><thead><tr><th>股票</th><th>竞价价</th><th>竞价涨幅</th><th>止损参考</th><th>建议股数</th><th>理论风险</th></tr></thead><tbody>'+d.candidates.map(x=>'<tr><td>'+x.name+'<br>'+x.code+'</td><td>'+x.auction_price+'</td><td>'+x.premium_pct+'%</td><td>'+x.stop_price+'</td><td>'+x.shares+'</td><td>¥'+x.estimated_loss+'</td></tr>').join('')+'</tbody></table></div>'}else{el('results').innerHTML='<div class="card empty">无合格标的 · 今日空仓</div>'}}catch(e){el('status').textContent='严格模式：不推荐';el('detail').textContent=e.message;el('results').innerHTML='<div class="card empty">数据异常，空仓</div>'}finally{b.disabled=false;b.textContent='重新选股'}};
+check();
+</script></body></html>
