@@ -97,7 +97,7 @@ async function getMarketReview(env,date,limitUps) {
   const weak=downs.length>limitUps.length || (sealRate!==null && sealRate<0.50);
   const strong=!weak && sealRate!==null && sealRate>=0.70 && limitUps.length>downs.length && breaks.length<=limitUps.length;
   const environment=weak?"偏弱":strong?"偏强":"中性";
-  const expectation=weak?{min:1.0,normalMax:2.0}:strong?{min:1.0,normalMax:3.0}:{min:0.5,normalMax:2.5};
+  const expectation={min:2.0,normalMax:6.0};
   return {
     trade_date:date,limit_up_count:limitUps.length,limit_down_count:downs.length,
     limit_break_count:breaks.length,highest_board:highest,seal_rate:sealRate,
@@ -174,16 +174,16 @@ async function scan(env) {
     if(x.is_st!==false) reason="ST标记为真或字段缺失";
     else if(x.is_new!==false) reason="新股标记为真或字段缺失";
     else if(typeof x.open_times!=="number") reason="开板次数字段缺失或类型异常";
-    else if(x.open_times!==0) reason="上一交易日曾开板";
+    // 烂板不再直接淘汰，留给次日2%—6%的弱转强条件判断。
     if(reason){rejected.push({code,name,strategy:"未分类",reason});continue;}
     const streak=x.continue_day_cnt;
     const strat=Number.isInteger(streak)&&streak>=1?strategyFor(streak):null;
     if(!strat){rejected.push({code,name,strategy:"未分类",reason:"连板天数字段缺失、异常或不属于三类策略"});continue;}
-    eligible.push({...x,_streak:streak});
+    eligible.push({...x,_streak:streak,_open_times:x.open_times});
   }
   if(!eligible.length) return {trade_date:today,previous_trade_date:previous,generated_at:now,market_review:marketReview,
     status:"无合格标的，空仓",count:0,candidates:[],strategy_summary:{one_to_two:0,two_to_three:0,high_board:0},
-    rejected_count:rejected.length,rejected:rejected.slice(0,30),note:"上一交易日涨停池经非ST、非新股、未开板及连板天数核验后，没有符合条件的接力候选。"};
+    rejected_count:rejected.length,rejected:rejected.slice(0,30),note:"上一交易日涨停池经非ST、非新股及连板天数核验后，没有符合条件的接力候选。"};
   const symbols=[...new Set(eligible.map(x=>x.thscode))];
   const auction=await getAuctionSnapshots(env,symbols,today);
   if(!auction.length) throw new Error("今日集合竞价数据为空或接口权限不足");
@@ -200,14 +200,14 @@ async function scan(env) {
        !Number.isFinite(amount)||amount<=0||!Number.isFinite(premium)){
       rejected.push({code:prev.thscode,name:a.name||prev.name||"",strategy:strategyFor(prev._streak).label,reason:"竞价价、昨收价、竞价成交额或竞价涨幅字段无效"});continue;
     }
-    // 暂沿用已写入 V3.1 的竞价涨幅基础过滤区间；策略差异化阈值须经历史回测后再启用。
-    if(premium<0.5 || premium>4.0){
-      rejected.push({code:prev.thscode,name:a.name||prev.name||"",strategy:strategyFor(prev._streak).label,reason:"竞价涨幅不在0.5%—4.0%基础区间"});continue;
+    // 先按2%下限过滤；高于6%的竞价仅暂存，后续只允许前一日一字板且今日竞价接近涨停价的例外。
+    if(premium<2.0 || premium>30.0){
+      rejected.push({code:prev.thscode,name:a.name||prev.name||"",strategy:strategyFor(prev._streak).label,reason:"竞价涨幅低于2%，或超过可核验的涨停溢价范围"});continue;
     }
     const expected=marketReview.auction_expectation_range;
-    if(premium<expected.min){
+    if(premium<2.0){
       rejected.push({code:prev.thscode,name:a.name||prev.name||"",strategy:strategyFor(prev._streak).label,
-        reason:"竞价涨幅低于昨日"+marketReview.environment+"市场环境对应的预期下限"+expected.min+"%"});continue;
+        reason:"竞价涨幅低于2%的基础下限"});continue;
     }
     const stop=Math.floor(price*0.97*100)/100;
     const risk=Math.round((price-stop)*100)/100;
@@ -226,9 +226,10 @@ async function scan(env) {
       auction_yesterday_ratio_pct:Number.isFinite(Number(a.auction_yesterday_ratio_pct))?Number(a.auction_yesterday_ratio_pct):null,
       stop_price:stop,shares,estimated_loss:Math.round(risk*shares*100)/100,
       estimated_cost:Math.round(price*shares*100)/100,
-      selection_reasons:["上一交易日涨停池记录符合非ST、非新股、未开板过滤","连板天数归入"+strat.label,
-        "竞价涨幅处于0.5%—4.0%临时区间","竞价价格、昨收价及成交额字段有效",
-        "按3%参考止损和500元理论风险预算可计算申报数量"]});
+      previous_open_times:prev._open_times,
+      selection_reasons:["上一交易日涨停池记录符合非ST、非新股过滤","连板天数归入"+strat.label,
+        "竞价涨幅达到2%基础下限","竞价价格、昨收价及成交额字段有效",
+        "按结构止损和500元理论风险预算可计算申报数量"]});
   }
   // 获取入选候选的上一交易日日K；缺少K线时不虚构买点。
   const historyCodes=candidates.slice().sort((a,b)=>b.premium_pct-a.premium_pct||b.auction_amount-a.auction_amount)
@@ -240,6 +241,28 @@ async function scan(env) {
       rejected.push({code:c.code,name:c.name,strategy:c.strategy,reason:"缺少上一交易日日K，无法计算结构买点与止损，严格模式不推荐"});
       candidates.splice(i,1);continue;
     }
+    const isOneWord=Math.abs(bar.open_price-bar.high_price)<0.011 &&
+      Math.abs(bar.open_price-bar.low_price)<0.011 &&
+      Math.abs(bar.open_price-bar.close_price)<0.011;
+    const code=c.code;
+    const limitPct=(code.startsWith("300")||code.startsWith("301")||code.startsWith("688")||code.startsWith("689"))?20:
+      (code.startsWith("8")||code.startsWith("4")||code.startsWith("92"))?30:10;
+    const atLimitUp=c.premium_pct>=limitPct-0.8;
+    const isBrokenBoard=c.previous_open_times>0;
+    if(c.premium_pct>6.0 && !(isOneWord && atLimitUp)){
+      rejected.push({code:c.code,name:c.name,strategy:c.strategy,reason:"竞价涨幅超过6%，仅前一日一字板且今日竞价接近涨停价可例外"});
+      candidates.splice(i,1);continue;
+    }
+    if(isOneWord && c.premium_pct<5.0){
+      rejected.push({code:c.code,name:c.name,strategy:c.strategy,reason:"前一日一字板，次日竞价未达到5%强溢价门槛"});
+      candidates.splice(i,1);continue;
+    }
+    const boardPattern=isBrokenBoard?"前一日烂板：次日弱转强观察":isOneWord?"前一日一字板：次日强溢价":"前一日未开板涨停：封板速度/缩量属性待核验";
+    c.board_pattern=boardPattern;
+    c.auction_expectation=isBrokenBoard?"弱转强候选（烂板次日竞价达到2%—6%）":
+      isOneWord?"强溢价兑现（前日一字板，竞价至少5%或继续一字）":
+      c.premium_pct>6?"一字板溢价例外":"符合2%—6%基础区间";
+    c.selection_reasons.push(boardPattern);
     const entryRef=Math.max(c.auction_price,bar.high_price);
     const structuralStop=Math.floor(Math.min(bar.low_price,c.auction_price*0.97)*100)/100;
     const perShare=Math.round((entryRef-structuralStop)*100)/100;
@@ -251,9 +274,9 @@ async function scan(env) {
       candidates.splice(i,1);continue;
     }
     c.previous_day={open:bar.open_price,high:bar.high_price,low:bar.low_price,close:bar.close_price,turnover:bar.turnover};
-    c.auction_expectation=c.premium_pct>marketReview.auction_expectation_range.normalMax?"超预期（高于昨日市场环境预期区间）":"符合预期（处于昨日市场环境对应区间）";
+    c.auction_expectation=c.auction_expectation||"符合2%—6%基础区间";
     c.market_environment=marketReview.environment;
-    c.expected_auction_range=marketReview.auction_expectation_range.min+"%—"+marketReview.auction_expectation_range.normalMax+"%";
+    c.expected_auction_range="2%—6%（一字板继续一字例外）";
     const entryCondition=c.strategy_key==="one_to_two"
       ?"不在集合竞价直接追买；开盘后观察首个5分钟区间，回踩竞价价附近缩量企稳，再放量突破首个5分钟高点时才考虑。"
       :c.strategy_key==="two_to_three"
@@ -281,7 +304,7 @@ async function scan(env) {
     sort_rule:"先按竞价涨幅降序，再按竞价成交额降序；该顺序不是预测收益评分",
     status:chosen.length?"有待人工复核候选":"无合格标的，空仓",count:chosen.length,candidates:chosen,
     strategy_summary:summary,rejected_count:rejected.length,rejected:rejected.slice(0,30),
-    note:"三策略合并后总计最多3只。昨日市场环境分档、竞价预期区间与买点规则均为待回测的临时规则，不构成买入指令。风险股数按昨日结构低点与竞价价下方3%保护位中较低者估算；跳空、滑点、费用及流动性可能导致实际亏损超过500元。"};
+    note:"三策略合并后总计最多3只。竞价基础范围为2%—6%；前一日一字板要求次日竞价至少5%，若继续一字可按涨停溢价例外；前一日烂板以2%—6%作为弱转强观察范围。缩量秒板需要可靠的成交量及首次封板时间字段，当前未验证该字段，暂不自动认定。所有规则待历史回测，不构成买入指令。风险股数按昨日结构低点与竞价价下方3%保护位中较低者估算；跳空、滑点、费用及流动性可能导致实际亏损超过500元。"};
 }
 export default {async fetch(request,env){
   const u=new URL(request.url);
