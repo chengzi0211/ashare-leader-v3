@@ -52,7 +52,7 @@ function validateCommon(row, config, nowMs) {
         (nowMs - retrievedAt) / 1000 > config.maxDataAgeSeconds) {
       return { ok: false, reason: "评分因子接口抓取时间无效或过期：" + key };
     }
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(meta.asOfTradeDate)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(meta.asOfTradeDate)) {
       return { ok: false, reason: "评分因子所属交易日格式无效：" + key };
     }
     const expectedKind = key === "auctionAmount" || key === "turnover" ? "intraday" : "daily";
