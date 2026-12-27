@@ -34,8 +34,8 @@ function validateCommon(row, config, nowMs) {
   const missing = required.filter(k => row[k] === undefined || row[k] === null || row[k] === "");
   if (missing.length) return { ok: false, reason: "缺少必要字段：" + missing.join("、") };
   if (row.dataComplete !== true) return { ok: false, reason: "行情字段未完整确认" };
-  const factorKeys = ["auctionAmountScore", "boardQualityScore", "sectorScore", "turnoverScore", "marketEnvironmentScore"];
-  const missingFactors = factorKeys.filter(k => !Number.isFinite(row[k]) || row[k] < 0 || row[k] > 100);
+  const factorScoreKeys = ["auctionAmountScore", "boardQualityScore", "sectorScore", "turnoverScore", "marketEnvironmentScore"];
+  const missingFactors = factorScoreKeys.filter(k => !Number.isFinite(row[k]) || row[k] < 0 || row[k] > 100);
   if (missingFactors.length) return { ok: false, reason: "评分因子缺失或越界：" + missingFactors.join("、") };
   const factorKeys = ["auctionAmount", "boardQuality", "sector", "turnover", "market"];
   if (!row.factorMeta || !row.tradeDate || !row.latestCompletedTradeDate) {
