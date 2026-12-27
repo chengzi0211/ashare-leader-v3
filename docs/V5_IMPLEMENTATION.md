@@ -52,3 +52,12 @@ Use AKShare and a-stock-data as data-adapter references; borrow factor/backtest 
 - All five factor scores are mandatory numeric values from 0 to 100. Each factor requires its own valid, fresh timestamp; missing scores are rejected rather than scored as zero.
 - Position sizing is capped by both the 500 RMB theoretical risk budget and 100,000 RMB capital limit. STAR Market minimum lot is 200 shares; other supported symbols use 100 shares.
 - These are hard data-quality and user-constraint gates; the weights and score thresholds remain research parameters and are not validated trading edges.
+
+
+## Point-in-time factor metadata and scoring helpers
+
+- Added `v5/factors.js`: cross-sectional percentile ranks for auction amount and `auction_turnover_pct`; the latter is explicitly an auction-stage turnover metric, not full-session turnover.
+- Added industry relative-strength calculation using 5-session and 20-session returns versus a broad-market benchmark. Every industry and benchmark series must include the same requested completed trade date and enough history; missing observations fail closed.
+- Added factor metadata validation that separates API retrieval time (`retrievedAt`) from the exchange session represented by the data (`asOfTradeDate`).
+- Wired the V5 strategy validator to require source, retrieval timestamp, data kind, and as-of trade date for each factor. Daily factors (board quality, sector, market) may only use data through `latestCompletedTradeDate`; intraday auction factors must belong to `tradeDate`.
+- These are pure calculation/validation helpers. No real THS response has yet been connected, no score weight has been calibrated, and current stock-to-industry mappings are not historical point-in-time membership.
