@@ -11,13 +11,12 @@ const base = {
   openedTimes: 3, previousVolumeRatio: 1.2,
   auctionAmountScore: 95, boardQualityScore: 95, sectorScore: 95,
   turnoverScore: 95, marketEnvironmentScore: 95,
-  factorTimestamps: {
-    auctionAmount: "2026-12-28T01:24:30.000Z",
-    boardQuality: "2026-12-28T01:24:30.000Z",
-    sector: "2026-12-28T01:24:30.000Z",
-    turnover: "2026-12-28T01:24:30.000Z",
-    market: "2026-12-28T01:24:30.000Z"
-  }
+  tradeDate: "2026-12-28", latestCompletedTradeDate: "2026-12-25",
+  factorMeta: Object.fromEntries(["auctionAmount", "boardQuality", "sector", "turnover", "market"].map(key => [key, {
+    source: "test-fixture", retrievedAt: "2026-12-28T01:24:30.000Z",
+    asOfTradeDate: key === "auctionAmount" || key === "turnover" ? "2026-12-28" : "2026-12-25",
+    dataKind: key === "auctionAmount" || key === "turnover" ? "intraday" : "daily"
+  }]))
 };
 
 test("accepts complete in-range candidate and respects max loss budget", () => {
@@ -72,8 +71,8 @@ test("fails closed when a required V5 factor score is missing", () => {
   assert.match(result.rejected[0].reason, /评分因子缺失/);
 });
 
-test("fails closed when a factor timestamp is stale", () => {
-  const row = { ...base, factorTimestamps: { ...base.factorTimestamps, sector: "2026-12-28T01:00:00.000Z" } };
+test("fails closed when a factor retrieval timestamp is stale", () => {
+  const row = { ...base, factorMeta: { ...base.factorMeta, sector: { ...base.factorMeta.sector, retrievedAt: "2026-12-28T01:00:00.000Z" } } };
   const result = screenCandidates([row], { nowMs: now });
   assert.equal(result.candidates.length, 0);
   assert.match(result.rejected[0].reason, /过期/);
@@ -124,4 +123,28 @@ test("rejects null or string previous board count", () => {
     assert.equal(result.candidates.length, 0);
     assert.match(result.rejected[0].reason, /连板高度不是2板/);
   }
+});
+
+test("accepts freshly retrieved prior-session sector bars without treating the bar date as stale", () => {
+  const row = { ...base, factorMeta: { ...base.factorMeta,
+    sector: { ...base.factorMeta.sector, asOfTradeDate: "2026-12-25", dataKind: "daily" }
+  } };
+  const result = screenCandidates([row], { nowMs: now });
+  assert.equal(result.candidates.length, 1);
+});
+
+test("rejects sector data from the current unfinished session", () => {
+  const row = { ...base, factorMeta: { ...base.factorMeta,
+    sector: { ...base.factorMeta.sector, asOfTradeDate: "2026-12-28" }
+  } };
+  const result = screenCandidates([row], { nowMs: now });
+  assert.equal(result.candidates.length, 0);
+  assert.match(result.rejected[0].reason, /尚未完成/);
+});
+
+test("rejects missing source metadata even when a numeric score exists", () => {
+  const row = { ...base, factorMeta: { ...base.factorMeta, sector: undefined } };
+  const result = screenCandidates([row], { nowMs: now });
+  assert.equal(result.candidates.length, 0);
+  assert.match(result.rejected[0].reason, /缺少来源/);
 });
