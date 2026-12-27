@@ -1,4 +1,4 @@
-name = "ashare-leader-v3"
+name = "ashare-leader-v5-preview"
 main = "worker/index.js"
 compatibility_date = "2026-12-26"
 
