@@ -37,15 +37,33 @@ function validateCommon(row, config, nowMs) {
   const factorKeys = ["auctionAmountScore", "boardQualityScore", "sectorScore", "turnoverScore", "marketEnvironmentScore"];
   const missingFactors = factorKeys.filter(k => !Number.isFinite(row[k]) || row[k] < 0 || row[k] > 100);
   if (missingFactors.length) return { ok: false, reason: "评分因子缺失或越界：" + missingFactors.join("、") };
-  const timestampKeys = ["auctionAmount", "boardQuality", "sector", "turnover", "market"];
-  if (!row.factorTimestamps || timestampKeys.some(k => typeof row.factorTimestamps[k] !== "string")) {
-    return { ok: false, reason: "评分因子缺少独立来源时间戳" };
+  const factorKeys = ["auctionAmount", "boardQuality", "sector", "turnover", "market"];
+  if (!row.factorMeta || !row.tradeDate || !row.latestCompletedTradeDate) {
+    return { ok: false, reason: "评分因子缺少数据元信息或交易日边界" };
   }
-  for (const key of timestampKeys) {
-    const factorStamp = Date.parse(row.factorTimestamps[key]);
-    if (!Number.isFinite(factorStamp) || factorStamp > nowMs + 30000 ||
-        (nowMs - factorStamp) / 1000 > config.maxDataAgeSeconds) {
-      return { ok: false, reason: "评分因子时间戳无效或过期：" + key };
+  for (const key of factorKeys) {
+    const meta = row.factorMeta[key];
+    if (!meta || typeof meta.source !== "string" || !meta.source ||
+        typeof meta.retrievedAt !== "string" || typeof meta.asOfTradeDate !== "string") {
+      return { ok: false, reason: "评分因子缺少来源、抓取时间或所属交易日：" + key };
+    }
+    const retrievedAt = Date.parse(meta.retrievedAt);
+    if (!Number.isFinite(retrievedAt) || retrievedAt > nowMs + 30000 ||
+        (nowMs - retrievedAt) / 1000 > config.maxDataAgeSeconds) {
+      return { ok: false, reason: "评分因子接口抓取时间无效或过期：" + key };
+    }
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(meta.asOfTradeDate)) {
+      return { ok: false, reason: "评分因子所属交易日格式无效：" + key };
+    }
+    const expectedKind = key === "auctionAmount" || key === "turnover" ? "intraday" : "daily";
+    if (meta.dataKind !== expectedKind) {
+      return { ok: false, reason: "评分因子数据类型不符合盘前时点要求：" + key };
+    }
+    if (expectedKind === "daily" && meta.asOfTradeDate > row.latestCompletedTradeDate) {
+      return { ok: false, reason: "行业/日线因子使用了盘前尚未完成的数据：" + key };
+    }
+    if (expectedKind === "intraday" && meta.asOfTradeDate !== row.tradeDate) {
+      return { ok: false, reason: "竞价因子不属于当前交易日：" + key };
     }
   }
   const stamp = Date.parse(row.dataTimestamp);
